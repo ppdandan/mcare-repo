@@ -66,17 +66,22 @@ export default function RecordsScreen() {
     fetchRecords();
   };
 
-  const handleOpenDetail = async (record: MedicalRecordWithDetails) => {
-    setSelectedRecord(record);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
-    // DPA 2012 Compliance: Log every view of sensitive medical records in audit_logs
+  const handleOpenDetail = async (record: MedicalRecordWithDetails) => {
+    // DPA 2012: audit BEFORE showing PHI; fail closed if logging fails.
     try {
-      await supabase.rpc('log_medical_record_access', {
+      const { error } = await supabase.rpc('log_medical_record_access', {
         p_record_id: record.id,
         p_action: 'VIEW',
       });
+      if (error) throw error;
+      setAuditError(null);
+      setSelectedRecord(record);
     } catch (err) {
-      console.warn('Audit log note:', err);
+      console.error('Audit log failed:', err);
+      setSelectedRecord(null);
+      setAuditError('We couldn’t log this record view, so it was not opened. Try again.');
     }
   };
 
@@ -89,6 +94,12 @@ export default function RecordsScreen() {
           <Text style={styles.headerSubtitle}>
             Read-only clinical charts, laboratory findings, and prescriptions
           </Text>
+
+          {auditError && (
+            <View style={styles.dpaBanner}>
+              <Text style={styles.dpaBannerText}>{auditError}</Text>
+            </View>
+          )}
 
           {/* DPA Banner */}
           <View style={styles.dpaBanner}>

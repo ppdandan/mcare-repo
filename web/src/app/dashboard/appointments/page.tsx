@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import {
   addCalendarDays,
   formatManilaDate,
@@ -95,11 +96,13 @@ export default function AppointmentsPage() {
   const fetchAppointments = useCallback(async () => {
     setLoadError(null);
     try {
-      const { data, error } = await supabase
-        .from("appointments")
-        .select(`*, patient:patients (*, profile:profiles (*)), doctor:doctors (*, profile:profiles (*)), service:services (*)`)
-        .order("start_time", { ascending: true });
-      if (error) throw error;
+      const data = await fetchAll((from, to) =>
+        supabase
+          .from("appointments")
+          .select(`*, patient:patients (*, profile:profiles (*)), doctor:doctors (*, profile:profiles (*)), service:services (*)`)
+          .order("start_time", { ascending: true })
+          .range(from, to)
+      );
       setAppointments((data ?? []) as unknown as AppointmentWithDetails[]);
     } catch (err) {
       setLoadError(userFacingErrorMessage(err, "We couldn’t load appointments. Check your connection and retry."));

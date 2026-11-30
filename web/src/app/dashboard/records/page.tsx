@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import Icon from "@/components/Icon";
 import TableControls from "@/components/ui/TableControls";
 import type { MedicalRecordWithDetails, PatientWithProfile, DoctorWithProfile, Profile } from "@m-care/shared";
@@ -52,27 +53,24 @@ export default function MedicalRecordsPage() {
   const fetchMedicalRecords = useCallback(async () => {
     setLoadError(null);
     try {
-      const { data, error } = await supabase
-        .from("medical_records")
-        .select(`
-          *,
-          doctor:doctors (
+      const data = await fetchAll((from, to) =>
+        supabase
+          .from("medical_records")
+          .select(`
             *,
-            profile:profiles (*)
-          ),
-          patient:patients (
-            *,
-            profile:profiles (*)
-          )
-        `)
-        .order("visit_date", { ascending: false });
-
-      if (error) {
-        console.error("Error fetching medical records (RLS enforced):", error);
-        setLoadError(userFacingErrorMessage(error, "We couldn’t load medical records."));
-      } else if (data) {
-        setRecords(data as unknown as MedicalRecordWithDetails[]);
-      }
+            doctor:doctors (
+              *,
+              profile:profiles (*)
+            ),
+            patient:patients (
+              *,
+              profile:profiles (*)
+            )
+          `)
+          .order("visit_date", { ascending: false })
+          .range(from, to)
+      );
+      setRecords(data as unknown as MedicalRecordWithDetails[]);
     } catch (err) {
       console.error("Records error:", err);
       setLoadError(userFacingErrorMessage(err, "We couldn’t load medical records."));
@@ -100,17 +98,23 @@ export default function MedicalRecordsPage() {
     fetchDropdownData();
   }, [fetchCurrentUser, fetchMedicalRecords, fetchDropdownData]);
 
-  const handleOpenRecordDetail = async (rec: MedicalRecordWithDetails) => {
-    setSelectedRecord(rec);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
-    // DPA 2012 Audit Logging: Explicitly log clinical record view
+  const handleOpenRecordDetail = async (rec: MedicalRecordWithDetails) => {
+    // DPA 2012: the view must be audited BEFORE the record is shown.
+    // If the audit RPC fails, do not display PHI.
     try {
-      await supabase.rpc("log_medical_record_access", {
+      const { error } = await supabase.rpc("log_medical_record_access", {
         p_record_id: rec.id,
         p_action: "VIEW",
       });
+      if (error) throw error;
+      setAuditError(null);
+      setSelectedRecord(rec);
     } catch (err) {
-      console.warn("Audit log note:", err);
+      console.error("Audit log failed:", err);
+      setSelectedRecord(null);
+      setAuditError("We couldn’t log this record view, so the record was not opened. Try again.");
     }
   };
 
@@ -254,6 +258,13 @@ export default function MedicalRecordsPage() {
           </button>
         )}
       </div>
+
+      {auditError && (
+        <div role="alert" className="alert alert-error">
+          <span>{auditError}</span>
+          <button className="btn btn-sm" onClick={() => setAuditError(null)}>Dismiss</button>
+        </div>
+      )}
 
       {/* Search and Role Notice */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-base-100 p-4 rounded-xl border border-base-300 shadow-sm">

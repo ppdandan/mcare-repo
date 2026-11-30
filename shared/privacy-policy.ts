@@ -26,7 +26,7 @@ M-Care uses secure connections and account permissions to protect your informati
 
 ## Retention
 
-We keep account, care, and transaction records for RETENTION_PERIOD. The clinic must approve this period. Some records may need to be kept longer when the law requires it. Backups may take additional time to expire.
+We keep account, care, and transaction records for a retention period approved by the clinic before release. Some records may need to be kept longer when the law requires it. Backups may take additional time to expire. If you ask us to delete your account, we will tell you which records we must keep and for how long.
 
 ## Deletion requests
 

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { registeredPatients } from "@/lib/registered-patients";
+import { fetchAll } from "@/lib/fetch-all";
 import { createClient } from "@/lib/supabase/client";
 import Icon from "@/components/Icon";
 import InventoryConsumptionChart from "./InventoryConsumptionChart";
@@ -100,26 +101,29 @@ export default function AnalyticsPage() {
         if (profileData) setProfile(profileData as Profile);
       }
 
-      // Fetch appointments
-      const { data: apptData } = await supabase
-        .from("appointments")
-        .select(`
-          *,
-          doctor:doctors (
+      // Fetch appointments (paged past PostgREST's 1,000-row cap)
+      const apptData = await fetchAll((from, to) =>
+        supabase
+          .from("appointments")
+          .select(`
             *,
-            profile:profiles (*)
-          ),
-          service:services (*)
-        `)
-        .order("start_time", { ascending: true });
+            doctor:doctors (
+              *,
+              profile:profiles (*)
+            ),
+            service:services (*)
+          `)
+          .order("start_time", { ascending: true })
+          .range(from, to)
+      );
       if (!apptData) throw new Error("Analytics data unavailable");
 
-      if (apptData) setAppointments(apptData as unknown as AppointmentWithDetails[]);
+      setAppointments(apptData as unknown as AppointmentWithDetails[]);
 
-      // Fetch medical records to aggregate diagnoses
-      const { data: recData } = await supabase
-        .from("medical_records")
-        .select("diagnosis");
+      // Fetch medical records to aggregate diagnoses (paged)
+      const recData = await fetchAll((from, to) =>
+        supabase.from("medical_records").select("diagnosis").range(from, to)
+      );
 
       if (recData) {
         const counts: Record<string, number> = {};
@@ -139,10 +143,10 @@ export default function AnalyticsPage() {
       // Fetch total patient count
       const { count, data: patientRows } = await registeredPatients(supabase).throwOnError();
       setPatientCount(count ?? 0);
-      setPatientRegistrationDates((patientRows ?? []).map((row) => {
+      setPatientRegistrationDates((patientRows ?? []).map((row: { profile: Array<{ created_at: string }> | { created_at: string } | null }) => {
         const profile = Array.isArray(row.profile) ? row.profile[0] : row.profile;
         return profile?.created_at;
-      }).filter((date): date is string => Boolean(date)));
+      }).filter((date: string | undefined): date is string => Boolean(date)));
 
       // Fetch demographics age group distribution from the SQL view
       const { data: ageData, error: ageError } = await supabase

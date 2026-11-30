@@ -3,6 +3,7 @@
 import { sexOptions, type Sex } from "@m-care/shared";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import Icon from "@/components/Icon";
 import TableControls from "@/components/ui/TableControls";
 import { userFacingErrorMessage, type PatientWithProfile } from "@m-care/shared";
@@ -36,6 +37,8 @@ export default function PatientsPage() {
   const [allergies, setAllergies] = useState("");
   const [obstetricHistory, setObstetricHistory] = useState("");
   const [saving, setSaving] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createdCredential, setCreatedCredential] = useState<{ email: string; tempPassword: string } | null>(null);
   const [services, setServices] = useState<Array<{ id: string; name: string }>>([]);
   const [doctors, setDoctors] = useState<Array<{ id: string; profile: { full_name: string } }>>([]);
 
@@ -56,20 +59,10 @@ export default function PatientsPage() {
   const fetchPatients = useCallback(async () => {
     setLoadError(null);
     try {
-      const { data, error } = await supabase
-        .from("patients")
-        .select(`
-          *,
-          profile:profiles (*)
-        `)
-        .order("id");
-
-      if (error) {
-        console.error("Error fetching patients:", error);
-        setLoadError(userFacingErrorMessage(error, "We couldn’t load the patient directory."));
-      } else if (data) {
-        setPatients(data as unknown as PatientWithProfile[]);
-      }
+      const data = await fetchAll((from, to) =>
+        supabase.from("patients").select(`*, profile:profiles (*)`).order("id").range(from, to)
+      );
+      setPatients(data as unknown as PatientWithProfile[]);
     } catch (err) {
       console.error("Error:", err);
       setLoadError(userFacingErrorMessage(err, "We couldn’t load the patient directory."));
@@ -114,40 +107,36 @@ export default function PatientsPage() {
     if (!fullName.trim() || !email.trim()) return;
 
     setSaving(true);
+    setCreateError(null);
     try {
-      const tempPassword = crypto.randomUUID();
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password: tempPassword,
-        options: {
-          data: {
-            full_name: fullName.trim(),
-            phone: phone.trim() || null,
-            sex,
-            date_of_birth: dob || null,
-            address: address.trim() || null,
-            emergency_contact_name: emergencyName.trim() || null,
-            emergency_contact_phone: emergencyPhone.trim() || null,
-            blood_type: bloodType,
-            allergies: allergies.trim() || null,
-            obstetric_history: obstetricHistory.trim() || null,
-            privacy_consent: true,
-            role: "patient",
-          },
+      // Use the staff-only Edge Function (service-role) instead of
+      // supabase.auth.signUp(), which would replace the staff member's
+      // own session with the new patient's session.
+      const { data, error } = await supabase.functions.invoke("create-patient", {
+        body: {
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim() || null,
+          sex,
+          date_of_birth: dob || null,
+          address: address.trim() || null,
+          emergency_contact_name: emergencyName.trim() || null,
+          emergency_contact_phone: emergencyPhone.trim() || null,
+          blood_type: bloodType,
+          allergies: allergies.trim() || null,
+          obstetric_history: obstetricHistory.trim() || null,
         },
       });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      if (!data?.temp_password) throw new Error("Patient was registered but no temporary password was returned.");
 
-      if (authError) throw authError;
-
-      alert(
-        `Walk-in patient registered. Share this temporary password securely; it will not be shown again: ${tempPassword}`
-      );
+      setCreatedCredential({ email: email.trim().toLowerCase(), tempPassword: data.temp_password });
       setShowCreateModal(false);
       resetForm();
       await fetchPatients();
     } catch (err: unknown) {
-      const message = userFacingErrorMessage(err, "We couldn’t register this patient. Check the details and try again.");
-      alert(message);
+      setCreateError(userFacingErrorMessage(err, "We couldn’t register this patient. Check the details and try again."));
     } finally {
       setSaving(false);
     }
@@ -730,12 +719,16 @@ export default function PatientsPage() {
                 />
               </div>
 
+              {createError && !editingPatient && (
+                <p role="alert" className="text-error">{createError}</p>
+              )}
               <div className="flex justify-end space-x-2 pt-3">
                 <button
                   type="button"
                   onClick={() => {
                     setShowCreateModal(false);
                     setEditingPatient(null);
+                    setCreateError(null);
                   }}
                   className="px-4 py-2 border border-base-300 text-base-content/80 rounded-lg text-xs font-semibold hover:bg-base-200"
                 >
@@ -750,6 +743,40 @@ export default function PatientsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* One-time credential handoff — shown once, never via alert() */}
+      {createdCredential && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="credential-title">
+          <div className="bg-base-100 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-base-300">
+            <h3 id="credential-title" className="text-lg font-bold text-base-content mb-1">Patient registered</h3>
+            <p className="text-xs text-base-content/70 mb-4">
+              Share this temporary password with the patient securely. It will not be shown again. The patient should change it on first sign-in.
+            </p>
+            <div className="space-y-2 text-xs">
+              <p><span className="font-bold">Email:</span> {createdCredential.email}</p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 break-all rounded-lg bg-base-200 p-2 font-mono">{createdCredential.tempPassword}</code>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void navigator.clipboard?.writeText(createdCredential.tempPassword)}
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                className="px-4 py-2 bg-primary text-white rounded-lg text-xs font-semibold"
+                onClick={() => setCreatedCredential(null)}
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -41,7 +41,7 @@ const [walkInConsent, setWalkInConsent] = useState(false);
 const [walkInSubmitting, setWalkInSubmitting] = useState(false);
 const [walkInError, setWalkInError] = useState<string | null>(null);
 const [walkInSuccess, setWalkInSuccess] = useState(false);
-const [services, setServices] = useState<Array<{ id: string; name: string }>>([]);
+const [services, setServices] = useState<Array<{ id: string; name: string; duration_minutes: number }>>([]);
 const [servicesLoading, setServicesLoading] = useState(false);
 
   const fetchAppointments = useCallback(async () => {
@@ -81,12 +81,12 @@ const [servicesLoading, setServicesLoading] = useState(false);
     try {
       const { data, error } = await supabase
         .from('services')
-        .select('id, name')
+        .select('id, name, duration_minutes')
         .eq('is_active', true)
         .order('name');
 
       if (error) throw error;
-      setServices((data ?? []) as Array<{ id: string; name: string }>);
+      setServices((data ?? []) as Array<{ id: string; name: string; duration_minutes: number }>);
     } catch (err) {
       console.error('Fetch services error:', err);
     } finally {
@@ -198,16 +198,21 @@ const [servicesLoading, setServicesLoading] = useState(false);
     setWalkInError(null);
 
     try {
-      // The clinic schedule has one doctor. Read its database ID at submission.
+      // The clinic schedule has one doctor (Dr. Bernice Paule). Resolve by
+      // name like the booking wizard does, instead of an unfiltered single().
       const { data: doctorData, error: doctorError } = await supabase
         .from('doctors')
-        .select('id')
-        .single();
+        .select('id, profile:profiles (full_name)')
+        .eq('profile.full_name', 'Dr. Bernice Paule')
+        .maybeSingle();
       if (doctorError || !doctorData) throw new Error('The clinic doctor is unavailable.');
 
+      const selectedService = services.find((s) => s.id === walkInServiceId);
+      const durationMinutes = selectedService?.duration_minutes ?? 30;
+      // walkInDate is already a correct instant (device-local Date); send
+      // it as-is. The previous manual timezone shift double-converted it.
       const startTime = new Date(walkInDate);
-      startTime.setMinutes(startTime.getMinutes() - startTime.getTimezoneOffset());
-      const endTime = new Date(startTime.getTime() + 30 * 60000); // 30 min duration
+      const endTime = new Date(startTime.getTime() + durationMinutes * 60000);
 
       const { data: appointmentData, error: rpcError } = await supabase.rpc('report_walk_in_visit', {
         p_doctor_id: doctorData.id,

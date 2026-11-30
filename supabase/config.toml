@@ -2,3 +2,22 @@ project_id = "mcare-local-test"
 
 [db.seed]
 enabled = false
+
+# Edge Functions: user-facing functions verify the caller's JWT at the
+# gateway (default) AND re-check auth/role in code. send-reminders is
+# cron-only (service-role / CRON_SECRET), so gateway JWT verification is
+# disabled and the function enforces the secret itself.
+[functions.create-staff]
+verify_jwt = true
+
+[functions.create-patient]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.dispatch-appointment-notification]
+verify_jwt = true
+
+[functions.send-reminders]
+verify_jwt = false

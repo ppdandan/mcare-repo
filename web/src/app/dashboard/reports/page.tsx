@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import type { AppointmentWithDetails, PatientWithProfile, MedicalRecordWithDetails } from "@m-care/shared";
 import { addCalendarDays, formatManilaDate, formatManilaTime, manilaDateKey, userFacingErrorMessage } from "@m-care/shared";
 import Icon from "@/components/Icon";
@@ -26,38 +27,43 @@ export default function ReportsPage() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [apptRes, patRes, recRes, transactionRes] = await Promise.all([
-        supabase
-          .from("appointments")
-          .select(`
-            *,
-            patient:patients (
+      const [apptData, patData, recData, transactionRes] = await Promise.all([
+        fetchAll((from, to) =>
+          supabase
+            .from("appointments")
+            .select(`
               *,
-              profile:profiles (*)
-            ),
-            doctor:doctors (
+              patient:patients (
+                *,
+                profile:profiles (*)
+              ),
+              doctor:doctors (
+                *,
+                profile:profiles (*)
+              ),
+              service:services (*)
+            `)
+            .gte("start_time", `${startDate}T00:00:00+08:00`)
+            .lte("start_time", `${endDate}T23:59:59+08:00`)
+            .order("start_time", { ascending: false })
+            .range(from, to)
+        ),
+        fetchAll((from, to) =>
+          supabase.from("patients").select("*, profile:profiles (*)").order("id").range(from, to)
+        ),
+        fetchAll((from, to) =>
+          supabase
+            .from("medical_records")
+            .select(`
               *,
-              profile:profiles (*)
-            ),
-            service:services (*)
-          `)
-          .gte("start_time", `${startDate}T00:00:00+08:00`)
-          .lte("start_time", `${endDate}T23:59:59+08:00`)
-          .order("start_time", { ascending: false }),
-        supabase
-          .from("patients")
-          .select("*, profile:profiles (*)")
-          .order("id"),
-        supabase
-          .from("medical_records")
-          .select(`
-            *,
-            patient:patients (*, profile:profiles (*)),
-            doctor:doctors (*, profile:profiles (*))
-          `)
-          .gte("visit_date", startDate)
-          .lte("visit_date", endDate)
-          .order("visit_date", { ascending: false }),
+              patient:patients (*, profile:profiles (*)),
+              doctor:doctors (*, profile:profiles (*))
+            `)
+            .gte("visit_date", startDate)
+            .lte("visit_date", endDate)
+            .order("visit_date", { ascending: false })
+            .range(from, to)
+        ),
         supabase
           .from("transactions")
           .select("amount, currency, payment_method, voided_at, created_at")
@@ -66,12 +72,9 @@ export default function ReportsPage() {
           .order("created_at", { ascending: false }),
       ]);
 
-      const reportError = apptRes.error || patRes.error || recRes.error;
-      if (reportError) throw reportError;
-
-      if (apptRes.data) setAppointments(apptRes.data as unknown as AppointmentWithDetails[]);
-      if (patRes.data) setPatients(patRes.data as unknown as PatientWithProfile[]);
-      if (recRes.data) setRecords(recRes.data as unknown as MedicalRecordWithDetails[]);
+      setAppointments(apptData as unknown as AppointmentWithDetails[]);
+      setPatients(patData as unknown as PatientWithProfile[]);
+      setRecords(recData as unknown as MedicalRecordWithDetails[]);
       if (transactionRes.error) setTransactionsAvailable(false);
       else {
         setTransactionsAvailable(true);

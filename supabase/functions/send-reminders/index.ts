@@ -1,12 +1,14 @@
 // Supabase Edge Function: Send Appointment Reminders via Expo Push Notification API
-// Triggered on schedule (e.g. every 15 minutes) or via webhook
+// Triggered on schedule (e.g. every 15 minutes) via Supabase Cron / pg_cron.
+// This function holds the service-role key, so it MUST NOT be callable by
+// anonymous clients. Callers must present the service-role key as a Bearer
+// token (Cron sends it) or a CRON_SECRET header if configured.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
 };
 
 interface ExpoPushMessage {
@@ -18,9 +20,30 @@ interface ExpoPushMessage {
   priority?: "default" | "normal" | "high";
 }
 
+function isAuthorized(req: Request): boolean {
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const cronSecret = Deno.env.get("CRON_SECRET") ?? "";
+  const auth = req.headers.get("Authorization") ?? "";
+  if (serviceKey && auth === `Bearer ${serviceKey}`) return true;
+  if (cronSecret && req.headers.get("x-cron-secret") === cronSecret) return true;
+  return false;
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return new Response(JSON.stringify({ error: "Method not allowed" }), {
+      status: 405,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+  if (!isAuthorized(req)) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
   }
 
   try {
@@ -66,30 +89,34 @@ serve(async (req) => {
       );
     }
 
-    // 3. For each notification, look up user's Expo push token
+    // 3. For each notification, look up ALL of the user's Expo push tokens
+    // (a user may have multiple devices; maybeSingle() would error).
     const pushMessages: ExpoPushMessage[] = [];
 
     for (const notif of notifications) {
-      const { data: tokenData } = await supabase
+      const { data: tokenRows } = await supabase
         .from("push_tokens")
         .select("expo_push_token")
-        .eq("user_id", notif.user_id)
-        .maybeSingle();
+        .eq("user_id", notif.user_id);
 
-      if (tokenData?.expo_push_token) {
+      if (tokenRows && tokenRows.length > 0) {
         const { data: claimed, error: claimError } = await supabase.rpc("claim_reminder_push", {
           p_notification_id: notif.id,
         });
         if (claimError) throw claimError;
         if (!claimed) continue;
-        pushMessages.push({
-          to: tokenData.expo_push_token,
-          sound: "default",
-          title: notif.title,
-          body: notif.body,
-          priority: "high",
-          data: { notificationId: notif.id },
-        });
+        for (const row of tokenRows) {
+          if (row.expo_push_token) {
+            pushMessages.push({
+              to: row.expo_push_token,
+              sound: "default",
+              title: notif.title,
+              body: notif.body,
+              priority: "high",
+              data: { notificationId: notif.id },
+            });
+          }
+        }
       }
     }
 
@@ -137,4 +164,3 @@ serve(async (req) => {
     });
   }
 });
-

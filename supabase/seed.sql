@@ -5,6 +5,22 @@
 -- (Bcrypt hash: $2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi is 'password')
 -- =============================================================================
 
+-- SAFETY GUARD: this seed TRUNCATES every table. It must never run against a
+-- database that holds real data. Refuse unless the current database name looks
+-- like a local/dev database (contains 'dev', 'local', or 'test').
+DO $$
+BEGIN
+  IF NOT (
+    current_database() ILIKE '%dev%'
+    OR current_database() ILIKE '%local%'
+    OR current_database() ILIKE '%test%'
+  ) THEN
+    RAISE EXCEPTION 'Refusing to seed: database "%" does not look like a local/dev database. This seed truncates all tables.', current_database()
+      USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+
 -- Clean up existing data in reverse order of foreign keys
 TRUNCATE TABLE audit_logs CASCADE;
 TRUNCATE TABLE push_tokens CASCADE;

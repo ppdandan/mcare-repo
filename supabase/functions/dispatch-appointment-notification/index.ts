@@ -69,30 +69,32 @@ serve(async (request) => {
     if (notificationError) throw notificationError;
     if (!notification) return json({ success: true, pushed: false, reason: "No pending notification" });
 
-    const { data: token, error: tokenError } = await admin
+    // A user may have multiple devices; fetch all tokens (maybeSingle()
+    // would error with more than one row).
+    const { data: tokenRows, error: tokenError } = await admin
       .from("push_tokens")
       .select("expo_push_token")
-      .eq("user_id", patient.profile_id)
-      .maybeSingle();
+      .eq("user_id", patient.profile_id);
     if (tokenError) throw tokenError;
-    if (!token?.expo_push_token) return json({ success: true, pushed: false, reason: "No registered device" });
+    const tokens = (tokenRows ?? []).map((r) => r.expo_push_token).filter(Boolean);
+    if (tokens.length === 0) return json({ success: true, pushed: false, reason: "No registered device" });
 
     const pushResponse = await fetch("https://exp.host/--/api/v2/push/send", {
       method: "POST",
       headers: { Accept: "application/json", "Accept-encoding": "gzip, deflate", "Content-Type": "application/json" },
-      body: JSON.stringify({
-        to: token.expo_push_token,
+      body: JSON.stringify(tokens.map((to) => ({
+        to,
         sound: "default",
         title: notification.title,
         body: notification.body,
         priority: "high",
         data: { notificationId: notification.id },
-      }),
+      }))),
     });
     const pushResult = await pushResponse.json();
-    const ticket = pushResult?.data;
-    if (!pushResponse.ok || ticket?.status !== "ok") {
-      console.error("Expo push rejected an appointment notification", pushResult?.errors ?? ticket?.message ?? "Unknown push error");
+    const tickets = Array.isArray(pushResult?.data) ? pushResult.data : [pushResult?.data];
+    if (!pushResponse.ok || !tickets.some((t) => t?.status === "ok")) {
+      console.error("Expo push rejected an appointment notification", pushResult?.errors ?? tickets[0]?.message ?? "Unknown push error");
       return json({ success: false, pushed: false, reason: "Push service rejected the notification" }, 502);
     }
 
