@@ -12,7 +12,10 @@
     "build:web": "npm --workspace=web run build",
     "start:web": "npm --workspace=web run start",
     "dev:mobile": "npm --workspace=mobile run start",
-    "typecheck": "tsc -b shared"
+    "typecheck": "tsc -b shared && tsc --noEmit -p web/tsconfig.json && tsc --noEmit -p mobile/tsconfig.json",
+    "lint": "npm --workspace=web run lint && npm --workspace=mobile run lint",
+    "test:unit": "node --test shared/tests/*.test.mjs",
+    "test:supabase": "node --test --test-concurrency=1 supabase/tests/*.test.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/parser": "8.72.2",

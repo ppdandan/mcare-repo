@@ -13,7 +13,8 @@ export default function HomePage() {
             <a href="/login" className="btn btn-primary min-h-12 w-full max-w-xs">Staff sign in</a>
             <p className="max-w-lg text-sm leading-6 text-base-content/80">
               Patients use the M-Care mobile app to book appointments and view their information.
-              <span className="mt-1 block text-base-content/70">Mobile app store link: [to be added]</span>
+              The app is being prepared for app-store release; the store links will appear here once
+              the clinic publishes it.
             </p>
             <nav aria-label="Clinic information" className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
               <a className="link link-primary" href="/privacy">Privacy policy</a>

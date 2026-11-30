@@ -69,47 +69,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return null;
     }
 
-    const profilePayload = {
-      id: authUser.id,
-      role,
-      full_name:
-        (metadata.full_name as string | undefined) ??
-        authUser.email?.split('@')[0] ??
-        'Patient',
-      phone: (metadata.phone as string | undefined) ?? null,
-      sex: sexOptions.find(option => option.value === metadata.sex)?.value ?? null,
-      date_of_birth: (metadata.date_of_birth as string | undefined) ?? null,
-      address: (metadata.address as string | undefined) ?? null,
-    };
-
-    const { data: createdProfile, error: profileError } = await supabase
+    // Insert-only-if-missing: never overwrite an existing profile/patient
+    // row from (stale, client-supplied) auth metadata. The DB trigger
+    // handle_new_user() already creates these rows at sign-up; this path
+    // only backfills accounts created before that trigger existed.
+    const { data: existingProfile } = await supabase
       .from('profiles')
-      .upsert(profilePayload, { onConflict: 'id' })
       .select('*')
+      .eq('id', authUser.id)
       .maybeSingle();
 
-    if (profileError) {
-      console.warn('Profile sync failed:', profileError.message);
-      return null;
-    }
+    let profileRow = existingProfile;
+    if (!profileRow) {
+      const profilePayload = {
+        id: authUser.id,
+        role: 'patient' as const,
+        full_name:
+          (metadata.full_name as string | undefined) ??
+          authUser.email?.split('@')[0] ??
+          'Patient',
+        phone: (metadata.phone as string | undefined) ?? null,
+        sex: sexOptions.find(option => option.value === metadata.sex)?.value ?? null,
+        date_of_birth: (metadata.date_of_birth as string | undefined) ?? null,
+        address: (metadata.address as string | undefined) ?? null,
+      };
 
-    const upsertedProfile = createdProfile ?? profilePayload;
-    setProfile(upsertedProfile as Profile);
+      const { data: createdProfile, error: profileError } = await supabase
+        .from('profiles')
+        .insert(profilePayload)
+        .select('*')
+        .maybeSingle();
+
+      if (profileError) {
+        console.warn('Profile sync failed:', profileError.message);
+        return null;
+      }
+      profileRow = createdProfile ?? profilePayload;
+    }
+    setProfile(profileRow as Profile);
+
+    const { data: existingPatient } = await supabase
+      .from('patients')
+      .select('*')
+      .eq('profile_id', authUser.id)
+      .maybeSingle();
+
+    if (existingPatient) {
+      setPatient(existingPatient as Patient);
+      return profileRow as Profile;
+    }
 
     const { data: patientData, error: patientError } = await supabase
       .from('patients')
-      .upsert(
-        {
-          profile_id: authUser.id,
-          emergency_contact_name: (metadata.emergency_contact_name as string | undefined) ?? null,
-          emergency_contact_phone: (metadata.emergency_contact_phone as string | undefined) ?? null,
-          blood_type: (metadata.blood_type as string | undefined) ?? null,
-          allergies: (metadata.allergies as string | undefined) ?? null,
-          obstetric_history: (metadata.obstetric_history as string | undefined) ?? null,
-          privacy_consent: (metadata.privacy_consent as boolean | undefined) ?? true,
-        },
-        { onConflict: 'profile_id' }
-      )
+      .insert({
+        profile_id: authUser.id,
+        emergency_contact_name: (metadata.emergency_contact_name as string | undefined) ?? null,
+        emergency_contact_phone: (metadata.emergency_contact_phone as string | undefined) ?? null,
+        blood_type: (metadata.blood_type as string | undefined) ?? null,
+        allergies: (metadata.allergies as string | undefined) ?? null,
+        obstetric_history: (metadata.obstetric_history as string | undefined) ?? null,
+        privacy_consent: (metadata.privacy_consent as boolean | undefined) ?? true,
+      })
       .select('*')
       .maybeSingle();
 
@@ -121,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPatient(patientData as Patient);
     }
 
-    return upsertedProfile as Profile;
+    return profileRow as Profile;
   };
 
   const fetchProfileAndPatient = async (userId: string) => {
@@ -382,6 +402,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       setLoading(true);
+      // Delete this device's push token BEFORE signing out (RLS allows a
+      // user to delete only their own tokens). Otherwise the signed-out
+      // device keeps receiving the previous user's appointment pushes.
+      const { data: { user: currentUser } } = await supabase.auth.getUser();
+      if (currentUser) {
+        await supabase.from('push_tokens').delete().eq('user_id', currentUser.id);
+      }
       await supabase.auth.signOut();
       setUser(null);
       setSession(null);

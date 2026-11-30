@@ -15,7 +15,9 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/theme';
 import { fetchWithCache } from '@/lib/cache';
+import { MAX_BOOKING_DAYS_AHEAD } from '@/constants/Config';
 import {
+  addCalendarDays,
   formatManilaDate,
   formatManilaTime,
   manilaDateKey,
@@ -165,6 +167,11 @@ export default function BookScreen() {
   }, [step, selectedDoctor, selectedDate, selectedService, slotRetry]);
 
   const today = manilaDateKey();
+  // Mirror the server-side booking window (book_appointment, migration
+  // 00043): no slots within MIN_BOOKING_HOURS_AHEAD, none beyond
+  // MAX_BOOKING_DAYS_AHEAD. The DB remains the enforcement boundary.
+  const earliestBookableDate = addCalendarDays(today, 1);
+  const latestBookableDate = addCalendarDays(today, MAX_BOOKING_DAYS_AHEAD);
   const monthYear = visibleMonth.getUTCFullYear();
   const monthIndex = visibleMonth.getUTCMonth();
   const firstWeekday = new Date(Date.UTC(monthYear, monthIndex, 1, 12)).getUTCDay();
@@ -178,6 +185,7 @@ export default function BookScreen() {
       inMonth: day.getUTCMonth() === monthIndex,
       isWeekend: weekday === 0 || weekday === 6,
       isPast: dateStr < today,
+      isOutOfWindow: dateStr < earliestBookableDate || dateStr > latestBookableDate,
       isToday: dateStr === today,
     };
   });
@@ -335,7 +343,7 @@ export default function BookScreen() {
                   </View>
                   <View style={styles.calendarGrid}>
                     {calendarDays.map((day) => {
-                      const disabled = !day.inMonth || day.isPast || day.isWeekend;
+                      const disabled = !day.inMonth || day.isPast || day.isWeekend || day.isOutOfWindow;
                       const active = selectedDate === day.dateStr;
                       return (
                         <TouchableOpacity

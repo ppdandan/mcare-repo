@@ -82,29 +82,34 @@ export default function StaffManagementPage() {
     fetchStaff();
   }, [fetchStaff]);
 
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createNotice, setCreateNotice] = useState<string | null>(null);
+
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim() || !email.trim()) return;
 
     setSubmitting(true);
+    setCreateError(null);
+    setCreateNotice(null);
     try {
-      const temporaryPassword = crypto.randomUUID();
-      const { error: authError } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password: temporaryPassword,
-        options: {
-          data: {
-            full_name: fullName.trim(),
-            phone: phone.trim() || null,
-            role: role,
-          },
+      // Use the admin-only Edge Function (service-role) instead of
+      // supabase.auth.signUp(), which would replace the admin's own
+      // session with the new user's session and cannot set staff roles
+      // (handle_new_user forces role='patient').
+      const { data, error } = await supabase.functions.invoke("create-staff", {
+        body: {
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          phone: phone.trim() || null,
+          role,
         },
       });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
 
-      if (authError) throw authError;
-
-      alert(
-        `Staff account created for ${fullName}. Share this temporary password securely; it will not be shown again: ${temporaryPassword}`
+      setCreateNotice(
+        `Invitation sent to ${email.trim().toLowerCase()} as ${role}. They will set their own password from the email.`
       );
       setShowModal(false);
       setFullName("");
@@ -112,7 +117,7 @@ export default function StaffManagementPage() {
       setPhone("");
       await fetchStaff();
     } catch (err: unknown) {
-      alert(userFacingErrorMessage(err, "We couldn’t create this staff account. Check the details and try again."));
+      setCreateError(userFacingErrorMessage(err, "We couldn’t create this staff account. Check the details and try again."));
     } finally {
       setSubmitting(false);
     }
@@ -250,6 +255,19 @@ export default function StaffManagementPage() {
         </div>
       </div>
 
+      {createNotice && (
+        <div role="status" className="alert alert-success">
+          <span>{createNotice}</span>
+          <button className="btn btn-sm" onClick={() => setCreateNotice(null)}>Dismiss</button>
+        </div>
+      )}
+      {createError && (
+        <div role="alert" className="alert alert-error">
+          <span>{createError}</span>
+          <button className="btn btn-sm" onClick={() => setCreateError(null)}>Dismiss</button>
+        </div>
+      )}
+
       {/* Provision Staff Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
@@ -307,8 +325,9 @@ export default function StaffManagementPage() {
               </div>
 
               <div className="p-3 bg-primary/10 rounded-lg text-xs text-primary leading-relaxed">
-                <Icon name="info" size={15} className="mr-1 inline-block align-[-2px]" /> The account will receive role permissions defined by clinic access policies.
+                <Icon name="info" size={15} className="mr-1 inline-block align-[-2px]" /> An invitation email will be sent. The new staff member sets their own password — no temporary password is generated or shown here.
               </div>
+              {createError && <p role="alert" className="text-error">{createError}</p>}
 
               <div className="flex justify-end space-x-2 pt-2">
                 <button

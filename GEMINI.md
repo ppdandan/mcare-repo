@@ -2,18 +2,18 @@
 
 ## Project
 
-**M-Care Patient Mobile Application**
+**M-Care Clinic System**
 
-The M-Care Patient Mobile Application is a dedicated cross-platform mobile client for patients of M-Care OB-GYNE Clinic & Ultrasound in Balibago, Angeles City. It serves as the Phase 2 extension of the clinic's management system, enabling existing and new patients to register, book appointments, monitor booking statuses in real time, view visit histories and payment balances, and find clinic directions. It connects directly to the existing Next.js and Prisma/SQLite backend without disrupting staff operations.
+M-Care is a clinic management system for M-Care OB-GYN and Ultrasound Clinic in Balibago, Angeles City. It has two clients over one Supabase/Postgres backend: a React Native (Expo) patient mobile app and a Next.js staff/admin web dashboard, with a shared TypeScript types/theme package (`@m-care/shared`). Patients register, book appointments, track the booking lifecycle in real time, view medical records and payment records; staff manage patients, appointments, medical records, inventory, schedules, and analytics.
 
-**Core Value:** Enable patients to independently discover available slots, book appointments, and track their appointment lifecycle in real time without manual receptionist phone triage, while strictly maintaining clinic double-booking constraints.
+**Core Value:** Patients self-serve discovery, booking, and status tracking without receptionist phone triage, while the database enforces double-booking constraints and the clinic keeps full DPA 2012 (RA 10173) audit coverage of clinical record access.
 
 ### Constraints
 
-- **Tech Stack**: React Native (Expo) with TypeScript for mobile; Next.js 16 API with Prisma and SQLite for backend.
-- **Database**: Single source of truth SQLite database shared with Phase 1 web admin system.
-- **Execution Mode**: Monorepo in this workspace; production-grade final implementation to meet upcoming capstone deadline.
-- **Reliability**: Self-contained architecture ensuring seamless local evaluation/defense without reliance on external cloud configs.
+- **Tech Stack**: React Native (Expo SDK 54, TypeScript) for mobile; Next.js 15 on Cloudflare Workers (OpenNext) for web; Supabase (Postgres + RLS + Realtime + Edge Functions) for backend.
+- **Database**: Single Supabase Postgres database, migrated via `supabase/migrations/` (00001–00044). RLS is enabled on every table; all access goes through Postgres functions/RPCs and RLS policies, not direct client table writes.
+- **Execution Mode**: Monorepo (npm workspaces `mobile`, `web`, `shared`); production-grade implementation.
+- **Reliability**: Server-side validation in `book_appointment`, `report_walk_in_visit`, and workflow RPCs; client-side values are never trusted for booking rules.
 
 <!-- GSD:project-end -->
 
@@ -21,49 +21,65 @@ The M-Care Patient Mobile Application is a dedicated cross-platform mobile clien
 
 ## Technology Stack
 
-Technology stack not yet documented. Will populate after codebase mapping or first phase.
+- **Mobile**: React Native 0.81.5, Expo SDK 54, expo-router, Expo Push (notifications), SecureStore
+- **Web**: Next.js 15.5, React 19, daisyUI, recharts, `@supabase/ssr`
+- **Backend**: Supabase — Postgres 15, Row Level Security, Realtime, PostgREST RPCs, Edge Functions (Deno)
+- **Shared**: `@m-care/shared` — TypeScript types, design tokens, Manila-time formatting helpers
+- **Tooling**: TypeScript strict, ESLint, Node's built-in test runner (`node --test`), GitHub Actions CI
+
 <!-- GSD:stack-end -->
 
 <!-- GSD:conventions-start source:CONVENTIONS.md -->
 
 ## Conventions
 
-Conventions not yet established. Will populate as patterns emerge during development.
+- **Single source of truth**: all booking, workflow, and clinical rules are enforced in Postgres (SECURITY DEFINER functions + RLS), never only in UI code.
+- **Manila time**: all date/time logic uses `Asia/Manila` via `@m-care/shared` helpers; weekday-only bookings.
+- **Audit everything clinical**: medical record views and writes are audit-logged (`audit_logs`, `log_medical_record_access`).
+- **Fail closed**: mobile client fails closed if Supabase env vars are missing; record views fail closed if the audit RPC fails.
+- **No secrets in repo**: env placeholders only (`.env.example`); the mobile app takes `EXPO_PUBLIC_SUPABASE_*` at build time; Edge Functions authenticate callers.
+
 <!-- GSD:conventions-end -->
 
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
 
 ## Architecture
 
-Architecture not yet mapped. Follow existing patterns found in the codebase.
+```
+Patient (Expo RN) ─┐
+                  ├─→ Supabase (Postgres + RLS + Realtime)
+Staff (Next.js) ─┘        ├─ PostgREST RPCs: book_appointment, get_available_slots,
+                          │  report_walk_in_visit, staff_book_walk_in, workflow
+                          ├─ Edge Functions: create-staff, create-patient,
+                          │  delete-account, dispatch-appointment-notification,
+                          │  send-reminders
+                          └─ Realtime channels (appointments, records, notifications)
+```
+
+Web is deployed as a Cloudflare Worker (`web/wrangler.jsonc`); mobile is distributed via EAS builds. See `README.md`, `docs/DESIGN.md`, and `PRODUCTION_RUNBOOK.md` for details.
+
 <!-- GSD:architecture-end -->
 
 <!-- GSD:skills-start source:skills/ -->
 
 ## Project Skills
 
-No project skills found. Add skills to any of: `.claude/skills/`, `.agents/skills/`, `.cursor/skills/`, `.github/skills/`, or `.codex/skills/` with a `SKILL.md` index file.
+None defined. Use `docs/LOCAL_TESTS.md` (local test stack) and `docs/CLOUDFLARE_DEPLOY.md` (web deploy) as operational references.
+
 <!-- GSD:skills-end -->
 
 <!-- GSD:workflow-start source:GSD defaults -->
 
 ## GSD Workflow Enforcement
 
-Before using Edit, Write, or other file-changing tools, start work through a GSD command so planning artifacts and execution context stay in sync.
+None configured for this session; see `README.md` for the contribution workflow and `.github/workflows/ci.yml` for automated checks.
 
-Use these entry points:
-- `/gsd-fast` for a trivial task inline, with no subagents and no PLAN.md
-- `/gsd-quick` for small fixes, doc updates, and ad-hoc tasks
-- `/gsd-debug` for investigation and bug fixing
-- `/gsd-execute-phase` for planned phase work
-
-Do not make direct repo edits outside a GSD workflow unless the user explicitly asks to bypass it.
 <!-- GSD:workflow-end -->
 
 <!-- GSD:profile-start -->
 
 ## Developer Profile
 
-> Profile not yet configured. Run `/gsd-profile-user` to generate your developer profile.
-> This section is managed by `generate-claude-profile` -- do not edit manually.
+Workspace-managed; no separate profile configured.
+
 <!-- GSD:profile-end -->

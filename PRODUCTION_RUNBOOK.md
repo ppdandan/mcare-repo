@@ -13,15 +13,23 @@ npx supabase migration list --linked
 npx supabase db push --dry-run --linked
 ```
 
-Review the dry-run output. It must show only the migrations approved for production. The release includes these new migrations, in order, after confirming their application status:
+Review the dry-run output. It must show only the migrations approved for production. The full migration chain runs `supabase/migrations/00001` through `00044`; the current release adds these migrations after the ones already applied, in order:
 
-1. `supabase/migrations/00021_repair_canonical_doctor_identity.sql`
-2. `supabase/migrations/00022_privacy_deletion_retention.sql`
-3. `supabase/migrations/00023_ensure_canonical_ob_doctor.sql`
-4. `supabase/migrations/00024_reject_weekend_appointments.sql`
-5. `supabase/migrations/00025_transaction_history.sql`
+1. `supabase/migrations/00026_appointment_workflow.sql`
+2. `supabase/migrations/00031_inventory_items.sql`
+3. `supabase/migrations/00032_walk_in_visits.sql`
+4. `supabase/migrations/00033_update_book_appointment_walkin.sql`
+5. `supabase/migrations/00036_walk_in_ownership.sql`
+6. `supabase/migrations/00037_inventory_consumption.sql`
+7. `supabase/migrations/00038_patient_age_groups.sql`
+8. `supabase/migrations/00039_claim_reminder_push.sql`
+9. `supabase/migrations/00040_restore_weekend_booking_message.sql`
+10. `supabase/migrations/00041_profile_sex.sql`
+11. `supabase/migrations/00042_patient_booking_kind.sql`
+12. `supabase/migrations/00043_enforce_booking_window.sql`
+13. `supabase/migrations/00044_walk_in_and_medical_role_guards.sql`
 
-For completeness, the full post-00013 migration set is: `00014_weekday_appointments.sql`, `00015_single_ob_doctor.sql`, `00016_bernice_weekday_schedule.sql`, `00017_initial_booking_services.sql`, `00018_production_access_hardening.sql`, `00019_server_validated_booking_and_audit.sql`, `00020_idempotent_reminder_delivery.sql`, and the five files listed above (`00021_repair_canonical_doctor_identity.sql`, `00022_privacy_deletion_retention.sql`, `00023_ensure_canonical_ob_doctor.sql`, `00024_reject_weekend_appointments.sql`, `00025_transaction_history.sql`), and `00031_inventory_items.sql`. Compare the full set with the production migration list and dry run before pushing; do not push migrations that are already applied or outside the approved release.
+For completeness, the full post-00013 migration set is: `00014_weekday_appointments.sql`, `00015_single_ob_doctor.sql`, `00016_bernice_weekday_schedule.sql`, `00017_initial_booking_services.sql`, `00018_production_access_hardening.sql`, `00019_server_validated_booking_and_audit.sql`, `00020_idempotent_reminder_delivery.sql`, `00021_repair_canonical_doctor_identity.sql`, `00022_privacy_deletion_retention.sql`, `00023_ensure_canonical_ob_doctor.sql`, `00024_reject_weekend_appointments.sql`, `00025_transaction_history.sql`, and every file listed above through `00044`. Compare the full set with the production migration list and dry run before pushing; do not push migrations that are already applied or outside the approved release.
 
 If the dry run includes any unexpected migration, stop and resolve the migration history before pushing. If it is correct, push the pending migrations:
 
@@ -30,11 +38,11 @@ npx supabase db push --linked
 npx supabase migration list --linked
 ```
 
-Confirm the five migrations above are recorded as applied before continuing.
+Confirm every migration in the approved set above is recorded as applied before continuing.
 
 ## 2. Deploy Edge Functions
 
-The repository contains these Edge Functions: `create-staff`, `delete-account`, and `send-reminders`. Deploy only the functions approved for this release, after their required database migrations succeed. The account-deletion change requires `delete-account`:
+The repository contains these Edge Functions: `create-staff`, `create-patient`, `delete-account`, `dispatch-appointment-notification`, and `send-reminders`. Deploy only the functions approved for this release, after their required database migrations succeed. The account-deletion change requires `delete-account`:
 
 ```sh
 npx supabase functions deploy delete-account --project-ref pojgizdueifvhgpbvqay
@@ -42,7 +50,7 @@ npx supabase functions deploy delete-account --project-ref pojgizdueifvhgpbvqay
 
 Verify the function in the Supabase dashboard and run the clinic's approved production smoke test with a dedicated test account. Do not use a real patient's account for deletion testing.
 
-`create-staff` and `send-reminders` are also present in the repository. Before deploying either, confirm whether it is already deployed and approved for this release, then use `npx supabase functions deploy create-staff --project-ref pojgizdueifvhgpbvqay` or `npx supabase functions deploy send-reminders --project-ref pojgizdueifvhgpbvqay` respectively. Do not deploy them solely because they are listed here.
+`create-staff`, `create-patient`, `dispatch-appointment-notification`, and `send-reminders` are also present in the repository. `create-staff` and `create-patient` require the service role and are invoked by the web dashboard with a user session; `dispatch-appointment-notification` sends patient push notifications and requires a user session; `send-reminders` is a cron-triggered function that accepts only a service-role Bearer token or the `CRON_SECRET` header. Before deploying any of them, confirm whether it is already deployed and approved for this release, then use `npx supabase functions deploy <function-name> --project-ref pojgizdueifvhgpbvqay`. Do not deploy them solely because they are listed here.
 
 ## 3. Publish the website and Android app
 

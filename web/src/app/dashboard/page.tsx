@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { registeredPatients } from "@/lib/registered-patients";
+import { fetchAll } from "@/lib/fetch-all";
 import { createClient } from "@/lib/supabase/client";
 import type { AppointmentWithDetails } from "@m-care/shared";
 import { formatManilaDateTime } from "@m-care/shared";
@@ -20,26 +21,29 @@ export default function DashboardOverviewPage() {
   const fetchOverviewData = useCallback(async () => {
     setLoadError(null);
     try {
-      const [apptRes, patRes] = await Promise.all([
-        supabase
-          .from("appointments")
-          .select(`
-            *,
-            patient:patients (
+      const [apptData, patRes] = await Promise.all([
+        fetchAll((from, to) =>
+          supabase
+            .from("appointments")
+            .select(`
               *,
-              profile:profiles (*)
-            ),
-            doctor:doctors (
-              *,
-              profile:profiles (*)
-            ),
-            service:services (*)
-          `)
-          .order("start_time", { ascending: true }),
+              patient:patients (
+                *,
+                profile:profiles (*)
+              ),
+              doctor:doctors (
+                *,
+                profile:profiles (*)
+              ),
+              service:services (*)
+            `)
+            .order("start_time", { ascending: true })
+            .range(from, to)
+        ),
         registeredPatients(supabase, { head: true }),
       ]);
 
-      if (apptRes.data) setAppointments(apptRes.data as unknown as AppointmentWithDetails[]);
+      setAppointments(apptData as unknown as AppointmentWithDetails[]);
       if (patRes.error) throw patRes.error;
       setPatientCount(patRes.count);
     } catch (err) {
