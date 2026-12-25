@@ -1,179 +1,175 @@
-import { spacing, typography, radius } from '@/theme';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { userFacingErrorMessage } from '@m-care/shared';
 import { useAuth } from '@/lib/auth';
-import { colors as Colors } from '@/theme';
-import { Button, Card, ScreenHeader, TextField } from '@/components/ui';
+import { colors as C } from '@/theme';
+import { Button, TextField } from '@/components/ui';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
   const { resetPassword, loading } = useAuth();
   const [email, setEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
-
+  const [error, setError] = useState<string | null>(null);
   const handleSubmit = async () => {
-    if (!email.trim()) return;
+    if (loading) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    setError(null);
     try {
       await resetPassword(email);
       setSubmitted(true);
-    } catch {
-      // Handled in auth context
+    } catch (err: unknown) {
+      setError(
+        userFacingErrorMessage(
+          err,
+          'We couldn’t send the reset link. Check your connection and try again.',
+        ),
+      );
     }
   };
-
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={s.safe}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.container}
+        style={{ flex: 1 }}
       >
-        <View style={styles.content}>
-          <TouchableOpacity
+        <ScrollView
+          contentContainerStyle={s.content}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Pressable
             accessibilityRole="button"
-            onPress={() => router.back()}
-            style={styles.backButton}
+            accessibilityLabel="Back to sign in"
+            onPress={() => router.replace('/(auth)/login')}
+            style={s.back}
           >
-            <Text style={styles.backButtonText}>← Back to Sign In</Text>
-          </TouchableOpacity>
-
-          <Card style={styles.card}>
-            <ScreenHeader title="Reset Password" subtitle="Enter the email address registered with your M-Care patient account. We will send you a secure link to reset your password." />
-
+            <Ionicons name="arrow-back" size={22} color={C.primaryDark} />
+          </Pressable>
+          <View style={s.icon}>
+            <Ionicons
+              name={submitted ? 'mail-open-outline' : 'key-outline'}
+              size={32}
+              color={C.primaryDark}
+            />
+          </View>
+          <Text accessibilityRole="header" style={s.title}>
+            {submitted ? 'Check your inbox.' : 'Reset your password.'}
+          </Text>
+          <Text style={s.subtitle}>
+            {submitted
+              ? 'If your email is registered, follow the instructions in your inbox to reset your password.'
+              : 'Enter the email address associated with your M-Care account.'}
+          </Text>
+          <View style={s.panel}>
             {submitted ? (
-              <View style={styles.successBox}>
-                <Text style={styles.successTitle}>Check Your Inbox</Text>
-                <Text style={styles.successText}>
-                  A password reset link has been dispatched to {email}. Follow the
-                  link in the email to set a new password.
-                </Text>
-                <Button variant="secondary" onPress={() => router.replace('/(auth)/login')}>Return to Login</Button>
-              </View>
+              <>
+                <Button onPress={() => router.replace('/(auth)/login')}>
+                  Back to sign in
+                </Button>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setSubmitted(false)}
+                  style={s.link}
+                >
+                  <Text style={s.linkText}>Use a different email</Text>
+                </Pressable>
+              </>
             ) : (
               <>
-                <TextField label="Email Address" containerStyle={styles.inputGroup} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-
-                <Button onPress={handleSubmit} loading={loading} disabled={loading || !email.trim()}>Send Reset Link</Button>
+                {error && (
+                  <Text accessibilityRole="alert" style={s.error}>
+                    {error}
+                  </Text>
+                )}
+                <TextField
+                  label="Email address"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoComplete="email"
+                  autoCorrect={false}
+                  onSubmitEditing={handleSubmit}
+                />
+                <Button
+                  onPress={handleSubmit}
+                  loading={loading}
+                  disabled={loading}
+                >
+                  Send reset link
+                </Button>
               </>
             )}
-          </Card>
-        </View>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.brandWash,
-  },
-  container: {
-    flex: 1,
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.brandWash },
+  content: { paddingHorizontal: 24, paddingVertical: 16, flexGrow: 1, gap: 18 },
+  back: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing['2xl'],
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.background,
   },
-  content: {
-    maxWidth: 440,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  backButton: {
-    marginBottom: spacing.lg,
-  },
-  backButtonText: {
-    fontSize: typography.small.fontSize,
-    fontWeight: '600',
-    color: Colors.primary,
-  },
-  card: {
-    padding: spacing.lg,
+  icon: {
+    width: 70,
+    height: 70,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 24,
+    backgroundColor: C.brandSoft,
+    marginTop: 25,
   },
   title: {
-    fontSize: typography.title.fontSize,
-    fontWeight: '700',
-    color: Colors.text,
-    marginBottom: spacing.sm,
+    color: C.text,
+    fontFamily: Platform.select({
+      ios: 'Georgia',
+      android: 'serif',
+      default: 'serif',
+    }),
+    fontSize: 39,
+    lineHeight: 46,
+    letterSpacing: -1.3,
   },
-  description: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textSecondary,
-    lineHeight: typography.caption.lineHeight,
-    marginBottom: spacing.xl,
-  },
-  inputGroup: {
-    marginBottom: spacing.lg,
-  },
-  label: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '600',
-    color: Colors.text,
-    marginBottom: spacing.sm,
-  },
-  input: {
-    height: 48,
-    borderRadius: radius.md,
+  subtitle: { color: C.textSecondary, fontSize: 16, lineHeight: 24 },
+  panel: {
     borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: spacing.lg,
-    fontSize: typography.small.fontSize,
-    color: Colors.text,
-    backgroundColor: Colors.surface,
+    borderColor: C.border,
+    borderRadius: 24,
+    padding: 20,
+    gap: 17,
+    backgroundColor: C.background,
   },
-  button: {
-    height: 50,
-    borderRadius: radius.md,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  error: {
+    color: C.error,
+    backgroundColor: C.errorBackground,
+    padding: 12,
+    borderRadius: 12,
+    fontSize: 14,
+    lineHeight: 21,
   },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: Colors.textOnPrimary,
-    fontSize: typography.small.fontSize,
-    fontWeight: '600',
-  },
-  successBox: {
-    backgroundColor: Colors.successBackground,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: Colors.successBackground,
-    alignItems: 'center',
-  },
-  successTitle: {
-    fontSize: typography.small.fontSize,
-    fontWeight: '700',
-    color: Colors.success,
-    marginBottom: spacing.sm,
-  },
-  successText: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.success,
-    textAlign: 'center',
-    lineHeight: typography.caption.lineHeight,
-    marginBottom: spacing.lg,
-  },
-  returnButton: {
-    backgroundColor: Colors.success,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    borderRadius: radius.sm,
-  },
-  returnButtonText: {
-    color: Colors.background,
-    fontSize: typography.small.fontSize,
-    fontWeight: '600',
-  },
+  link: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  linkText: { color: C.primary, fontSize: 14, fontWeight: '700' },
 });
-

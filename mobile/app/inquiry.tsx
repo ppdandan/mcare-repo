@@ -1,51 +1,72 @@
-import { spacing, typography, radius } from '@/theme';
-import { userFacingErrorMessage } from '@m-care/shared';
-import React, { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  RefreshControl,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
-import { colors as Colors } from '@/theme';
-import { formatManilaDateTime, formatManilaTime } from '@m-care/shared';
+import { colors as C } from '@/theme';
+import { formatManilaDateTime, userFacingErrorMessage } from '@m-care/shared';
 import type { Inquiry } from '@m-care/shared';
-import { Badge, Button, Card, EmptyState, LoadingState, ScreenHeader, TextField } from '@/components/ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  ScreenHeader,
+  TextField,
+} from '@/components/ui';
 
+const TOPICS = [
+  'Appointment question',
+  'Clinic services',
+  'Visit preparation',
+  'Other',
+];
 export default function InquiryScreen() {
   const router = useRouter();
   const { patient } = useAuth();
+  const scroll = useRef<ScrollView>(null);
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-
-  // New Inquiry form
+  const [loadError, setLoadError] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
 
   const fetchInquiries = useCallback(async () => {
-    if (!patient?.id) return;
+    if (!patient?.id) {
+      setInquiries([]);
+      setLoading(false);
+      setRefreshing(false);
+      setLoadError(false);
+      return;
+    }
+    setLoadError(false);
     try {
       const { data, error } = await supabase
         .from('inquiries')
         .select('*')
         .eq('patient_id', patient.id)
         .order('created_at', { ascending: false });
-
       if (error) throw error;
-      if (data) setInquiries(data as Inquiry[]);
-    } catch (err) {
-      console.error('Error fetching inquiries:', err);
+      setInquiries((data ?? []) as Inquiry[]);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -53,11 +74,8 @@ export default function InquiryScreen() {
   }, [patient?.id]);
 
   useEffect(() => {
-    fetchInquiries();
-
+    void fetchInquiries();
     if (!patient?.id) return;
-
-    // Realtime channel
     const channel = supabase
       .channel(`patient_inquiries_${patient.id}`)
       .on(
@@ -69,246 +87,411 @@ export default function InquiryScreen() {
           filter: `patient_id=eq.${patient.id}`,
         },
         () => {
-          fetchInquiries();
-        }
+          void fetchInquiries();
+        },
       )
       .subscribe();
-
     return () => {
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
   }, [fetchInquiries, patient?.id]);
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    fetchInquiries();
+  const openForm = () => {
+    setShowForm(true);
+    setSendError(null);
+    scroll.current?.scrollTo({ y: 0, animated: false });
   };
-
-  const handleSendInquiry = async () => {
-    if (!subject.trim() || !message.trim() || !patient?.id) {
-      Alert.alert('Incomplete Message', 'Please enter a subject and message.');
+  async function sendInquiry() {
+    if (submitting) return;
+    if (!patient?.id) {
+      setSendError(
+        'Your patient profile is unavailable. Please sign in again.',
+      );
       return;
     }
-
+    if (!subject.trim() || !message.trim()) {
+      setSendError('Enter a subject and message.');
+      return;
+    }
     setSubmitting(true);
+    setSendError(null);
     try {
-      const { error } = await supabase.from('inquiries').insert({
-        patient_id: patient.id,
-        subject: subject.trim(),
-        message: message.trim(),
-        status: 'open',
-      });
-
+      const { error } = await supabase
+        .from('inquiries')
+        .insert({
+          patient_id: patient.id,
+          subject: subject.trim(),
+          message: message.trim(),
+          status: 'open',
+        });
       if (error) throw error;
-
-      Alert.alert('Inquiry Sent', 'Clinic reception will review and respond to your inquiry.');
       setSubject('');
       setMessage('');
       setShowForm(false);
       await fetchInquiries();
+      Alert.alert('Message sent', 'The clinic will review your inquiry.');
     } catch (err: unknown) {
-      Alert.alert('Inquiry not sent', userFacingErrorMessage(err, 'We couldn’t send your inquiry. Check your connection and try again.'));
+      setSendError(
+        userFacingErrorMessage(
+          err,
+          'We couldn’t send your message. Please try again.',
+        ),
+      );
     } finally {
       setSubmitting(false);
     }
-  };
+  }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Text style={styles.backBtnText}>← Back</Text>
-          </TouchableOpacity>
-          <ScreenHeader title="Clinic Inquiry & Support" subtitle="Direct messaging with M-Care clinic reception desk" action={(
-            <Button variant="outline" onPress={() => setShowForm(!showForm)}>{showForm ? 'Cancel' : '+ New Message'}</Button>
-          )} />
+    <SafeAreaView style={s.safe}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1 }}
+      >
+        <View style={s.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            style={s.back}
+          >
+            <Ionicons name="arrow-back" size={21} color={C.primaryDark} />
+            <Text style={s.backText}>Back</Text>
+          </Pressable>
+          <ScreenHeader
+            title="Clinic messages"
+            subtitle="Send non-urgent questions to the clinic."
+          />
         </View>
-
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          ref={scroll}
+          contentContainerStyle={s.content}
           keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={Colors.primary}
+              onRefresh={() => {
+                setRefreshing(true);
+                void fetchInquiries();
+              }}
+              tintColor={C.primary}
             />
           }
         >
-          {/* New Inquiry Compose Box */}
+          <View style={s.support}>
+            <View style={s.supportIcon}>
+              <Ionicons name="chatbubbles-outline" size={27} color="#FFFFFF" />
+            </View>
+            <View style={s.supportCopy}>
+              <Text style={s.supportTitle}>How can we help?</Text>
+              <Text style={s.supportText}>
+                Ask about clinic services, appointments or visit preparation.
+              </Text>
+            </View>
+            {!showForm && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={openForm}
+                style={s.compose}
+              >
+                <Text style={s.composeText}>New message</Text>
+                <Ionicons name="add" size={21} color={C.primaryDark} />
+              </Pressable>
+            )}
+          </View>
           {showForm && (
-            <Card style={styles.formCard}>
-              <Text style={styles.formHeading}>Compose Inquiry to Clinic</Text>
-
-              <TextField label="Subject" containerStyle={styles.inputGroup} value={subject} onChangeText={setSubject} />
-
-              <TextField label="Your Message" containerStyle={styles.inputGroup} value={message} onChangeText={setMessage} multiline numberOfLines={4} />
-
-              <Button onPress={handleSendInquiry} loading={submitting} disabled={submitting}>Send Message to Clinic</Button>
-            </Card>
+            <View style={s.form}>
+              <View style={s.formHeading}>
+                <Text accessibilityRole="header" style={s.heading}>
+                  New message
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={submitting}
+                  accessibilityLabel="Close message form"
+                  onPress={() => setShowForm(false)}
+                  style={s.close}
+                >
+                  <Ionicons name="close" size={22} color={C.primary} />
+                </Pressable>
+              </View>
+              {sendError && (
+                <Text accessibilityRole="alert" style={s.error}>
+                  {sendError}
+                </Text>
+              )}
+              <View style={s.topics}>
+                {TOPICS.map((topic) => (
+                  <Pressable
+                    key={topic}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: subject === topic }}
+                    disabled={submitting}
+                    onPress={() => setSubject(topic)}
+                    style={[s.topic, subject === topic && s.topicActive]}
+                  >
+                    <Text
+                      style={[
+                        s.topicText,
+                        subject === topic && s.topicTextActive,
+                      ]}
+                    >
+                      {topic}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              <TextField
+                label="Subject"
+                value={subject}
+                onChangeText={setSubject}
+                editable={!submitting}
+              />
+              <TextField
+                label="Your message"
+                value={message}
+                onChangeText={setMessage}
+                multiline
+                numberOfLines={4}
+                autoCorrect={false}
+                editable={!submitting}
+              />
+              <Text style={s.notice}>
+                This inbox is not monitored for emergencies. If you need urgent
+                medical attention, seek immediate care.
+              </Text>
+              <Button
+                onPress={sendInquiry}
+                loading={submitting}
+                disabled={submitting}
+              >
+                Send to clinic
+              </Button>
+            </View>
           )}
-
-          {/* Messages List */}
+          <Text accessibilityRole="header" style={s.heading}>
+            Your inquiries
+          </Text>
           {loading ? (
-            <LoadingState label="Loading inquiries..." />
+            <LoadingState label="Loading your messages…" />
+          ) : loadError ? (
+            <ErrorState
+              title="Messages unavailable"
+              message="Check your connection and try again."
+              onRetry={() => {
+                setLoading(true);
+                void fetchInquiries();
+              }}
+            />
           ) : inquiries.length === 0 ? (
             <EmptyState
-              title="No Inquiries Sent"
-              description={'Have a question about a service, procedure preparation, or scheduling? Tap "+ New Message" to send a direct message to our staff.'}
+              title="No messages yet"
+              description="Your conversations with the clinic will appear here."
             />
           ) : (
             inquiries.map((inq) => (
-              <Card key={inq.id} style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <Text style={styles.cardSubject}>{inq.subject}</Text>
-                  <Badge tone={inq.status === 'replied' ? 'success' : inq.status === 'closed' ? 'neutral' : 'warning'}>{inq.status.toUpperCase()}</Badge>
+              <View key={inq.id} style={s.thread}>
+                <View style={s.threadHeader}>
+                  <Text style={s.subject}>{inq.subject}</Text>
+                  <Badge
+                    tone={
+                      inq.status === 'replied'
+                        ? 'success'
+                        : inq.status === 'closed'
+                          ? 'neutral'
+                          : 'warning'
+                    }
+                  >
+                    {inq.status === 'replied'
+                      ? 'Replied'
+                      : inq.status === 'closed'
+                        ? 'Closed'
+                        : 'Awaiting reply'}
+                  </Badge>
                 </View>
-
-                <Text style={styles.cardDate}>
-                  Sent: {formatManilaDateTime(inq.created_at)}
+                <Text style={s.sentAt}>
+                  {formatManilaDateTime(inq.created_at)}
                 </Text>
-
-                <View style={styles.patientMsgBox}>
-                  <Text style={styles.patientMsgText}>{inq.message}</Text>
+                <View style={s.patientBubble}>
+                  <Text style={s.bubbleLabel}>You</Text>
+                  <Text style={s.bubbleText}>{inq.message}</Text>
                 </View>
-
                 {inq.reply ? (
-                  <View style={styles.replyBox}>
-                    <Text style={styles.replyLabel}>Clinic Staff Response:</Text>
-                    <Text style={styles.replyText}>{inq.reply}</Text>
-                    <Text style={styles.replyDate}>
-                      Updated: {formatManilaTime(inq.updated_at)}
+                  <View style={s.staffBubble}>
+                    <View style={s.staffRow}>
+                      <Ionicons
+                        name="heart-outline"
+                        size={17}
+                        color={C.primaryDark}
+                      />
+                      <Text style={s.bubbleLabel}>M-Care clinic</Text>
+                    </View>
+                    <Text style={s.bubbleText}>{inq.reply}</Text>
+                    <Text style={s.sentAt}>
+                      {formatManilaDateTime(inq.updated_at)}
                     </Text>
                   </View>
                 ) : (
-                  <View style={styles.pendingReplyBox}>
-                    <Text style={styles.pendingReplyText}>
-                      Awaiting response from clinic staff…
-                    </Text>
-                  </View>
+                  <Text style={s.pending}>
+                    {inq.status === 'closed'
+                      ? 'This inquiry is closed.'
+                      : 'Awaiting a response from the clinic.'}
+                  </Text>
                 )}
-              </Card>
+              </View>
             ))
           )}
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.brandWash },
-  container: { flex: 1 },
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.brandWash },
   header: {
-    padding: spacing.xl,
-    paddingBottom: spacing.lg,
-    backgroundColor: Colors.background,
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    paddingBottom: 18,
+    gap: 8,
+    backgroundColor: C.background,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.brandSoft,
+    borderColor: C.borderLight,
   },
-  backBtn: { marginBottom: spacing.sm },
-  backBtnText: { fontSize: typography.caption.fontSize, fontWeight: '600', color: Colors.primary },
-  headerTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: typography.title.fontSize, fontWeight: '700', color: Colors.text },
-  newBtn: {
-    backgroundColor: Colors.primary,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.sm,
+  back: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    alignSelf: 'flex-start',
+    gap: 6,
   },
-  newBtnText: { color: Colors.background, fontSize: typography.caption.fontSize, fontWeight: '700' },
-  subtitle: { fontSize: typography.caption.fontSize, color: Colors.textSecondary, marginTop: spacing.xs },
-  scrollContent: { padding: spacing.xl, paddingBottom: spacing['4xl'] },
-  formCard: {
-    backgroundColor: Colors.background,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.xl,
-    borderWidth: 1.5,
-    borderColor: Colors.brandSoft,
+  backText: { fontSize: 14, color: C.primaryDark, fontWeight: '600' },
+  content: { padding: 20, paddingBottom: 36, gap: 18 },
+  support: {
+    backgroundColor: C.primaryDark,
+    borderRadius: 26,
+    padding: 21,
+    gap: 13,
   },
-  formHeading: { fontSize: typography.small.fontSize, fontWeight: '700', color: Colors.primaryDark, marginBottom: spacing.md },
-  inputGroup: { marginBottom: spacing.md },
-  label: { fontSize: typography.caption.fontSize, fontWeight: '600', color: Colors.textSecondary, marginBottom: spacing.xs },
-  input: {
-    height: 44,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: spacing.md,
-    fontSize: typography.caption.fontSize,
-    color: Colors.text,
-    backgroundColor: Colors.surface,
-  },
-  textArea: {
-    height: 80,
-    paddingTop: spacing.sm,
-    textAlignVertical: 'top',
-  },
-  sendBtn: {
-    backgroundColor: Colors.primary,
-    height: 46,
-    borderRadius: radius.md,
+  supportIcon: {
+    backgroundColor: '#FFFFFF20',
+    width: 48,
+    height: 48,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: spacing.xs,
   },
-  sendBtnText: { color: Colors.background, fontSize: typography.small.fontSize, fontWeight: '700' },
-  btnDisabled: { opacity: 0.6 },
-  centerBox: { padding: spacing['4xl'], alignItems: 'center' },
-  loadingText: { marginTop: spacing.md, fontSize: typography.caption.fontSize, color: Colors.textSecondary },
-  emptyCard: {
-    backgroundColor: Colors.background,
-    borderRadius: radius.xl,
-    padding: 0,
+  supportCopy: { gap: 6 },
+  supportTitle: {
+    fontSize: 26,
+    lineHeight: 32,
+    color: '#FFFFFF',
+    fontWeight: '700',
+    letterSpacing: -0.6,
+  },
+  supportText: { color: '#FAEAF1', fontSize: 14, lineHeight: 21 },
+  compose: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    minHeight: 50,
+    borderRadius: 15,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  composeText: { color: C.primaryDark, fontSize: 15, fontWeight: '700' },
+  form: {
+    padding: 18,
     borderWidth: 1,
-    borderColor: Colors.surfaceAlt,
-    marginTop: spacing.xl,
+    borderColor: C.border,
+    borderRadius: 24,
+    gap: 15,
+    backgroundColor: C.background,
   },
-  emptyIcon: { fontSize: typography.largeTitle.fontSize, marginBottom: spacing.md },
-  emptyTitle: { fontSize: typography.body.fontSize, fontWeight: '700', color: Colors.text, marginBottom: spacing.sm },
-  emptyText: { fontSize: typography.caption.fontSize, color: Colors.textSecondary, textAlign: 'center', lineHeight: typography.caption.lineHeight },
-  card: {
-    backgroundColor: Colors.background,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
+  formHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heading: {
+    color: C.text,
+    fontSize: 21,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  close: {
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topics: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  topic: {
+    minHeight: 44,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: Colors.brandSoft,
+    borderColor: C.border,
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cardSubject: { fontSize: typography.small.fontSize, fontWeight: '700', color: Colors.text, flex: 1, marginRight: spacing.sm },
-  statusPill: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.sm },
-  pillOpen: { backgroundColor: Colors.warningBackground },
-  pillReplied: { backgroundColor: Colors.successBackground },
-  pillClosed: { backgroundColor: Colors.surfaceAlt },
-  statusPillText: { fontSize: typography.caption.fontSize, fontWeight: '700', color: Colors.text },
-  cardDate: { fontSize: typography.caption.fontSize, color: Colors.textLight, marginTop: spacing.xs, marginBottom: spacing.sm },
-  patientMsgBox: {
-    backgroundColor: Colors.brandWash,
-    padding: spacing.sm,
-    borderRadius: radius.sm,
-    marginBottom: spacing.sm,
+  topicActive: { backgroundColor: C.brandSoft, borderColor: C.primary },
+  topicText: { fontSize: 12, color: C.textSecondary, fontWeight: '600' },
+  topicTextActive: { color: C.primaryDark, fontWeight: '700' },
+  notice: { fontSize: 12, lineHeight: 18, color: C.textSecondary },
+  error: {
+    color: C.error,
+    backgroundColor: C.errorBackground,
+    padding: 12,
+    borderRadius: 12,
+    fontSize: 13,
+    lineHeight: 20,
   },
-  patientMsgText: { fontSize: typography.caption.fontSize, color: Colors.text, lineHeight: typography.caption.lineHeight },
-  replyBox: {
-    backgroundColor: Colors.successBackground,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.success,
+  thread: {
+    backgroundColor: C.background,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 24,
+    padding: 18,
+    gap: 12,
   },
-  replyLabel: { fontSize: typography.caption.fontSize, fontWeight: '700', color: Colors.success, marginBottom: spacing.xs },
-  replyText: { fontSize: typography.caption.fontSize, color: Colors.success, lineHeight: typography.caption.lineHeight },
-  replyDate: { fontSize: typography.caption.fontSize, color: Colors.success, marginTop: spacing.xs, textAlign: 'right' },
-  pendingReplyBox: {
-    backgroundColor: Colors.surface,
-    padding: spacing.sm,
-    borderRadius: radius.sm,
+  threadHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  pendingReplyText: { fontSize: typography.caption.fontSize, color: Colors.textSecondary, fontStyle: 'italic' },
+  subject: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: C.text,
+    flexShrink: 1,
+  },
+  sentAt: { fontSize: 12, lineHeight: 18, color: C.textSecondary },
+  patientBubble: {
+    alignSelf: 'stretch',
+    marginLeft: 15,
+    backgroundColor: C.brandSoft,
+    borderRadius: 17,
+    borderTopRightRadius: 4,
+    padding: 14,
+    gap: 5,
+  },
+  staffBubble: {
+    alignSelf: 'stretch',
+    marginRight: 15,
+    backgroundColor: C.brandWash,
+    borderRadius: 17,
+    borderTopLeftRadius: 4,
+    padding: 14,
+    gap: 5,
+    borderWidth: 1,
+    borderColor: C.borderLight,
+  },
+  staffRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  bubbleLabel: { fontSize: 12, fontWeight: '700', color: C.primaryDark },
+  bubbleText: { fontSize: 15, lineHeight: 22, color: C.text },
+  pending: { fontSize: 13, color: C.textSecondary, lineHeight: 19 },
 });
-

@@ -1,81 +1,123 @@
-import { spacing, typography, radius } from '@/theme';
-import { userFacingErrorMessage } from '@m-care/shared';
-import React, { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
-  Alert,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { manilaDateKey, userFacingErrorMessage } from '@m-care/shared';
 import { useAuth } from '@/lib/auth';
-import { colors as Colors } from '@/theme';
-import { Button, Card, ScreenHeader, TextField } from '@/components/ui';
+import { colors as C } from '@/theme';
+import { Button, TextField } from '@/components/ui';
 
-const BLOOD_TYPES = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'Unknown'];
+const BLOOD_TYPES = [
+  'O+',
+  'O-',
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+  'Unknown',
+];
+type Step = 1 | 2 | 3;
+const STEPS = ['Account', 'Your details', 'Consent'];
+const validEmail = (value: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+function validBirthDate(value: string) {
+  if (!value.trim()) return true;
+  const date = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(date + 'T00:00:00Z');
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date &&
+    date <= manilaDateKey()
+  );
+}
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { signUp, loading } = useAuth();
-
-  // Basic Account
+  const scroll = useRef<ScrollView>(null);
+  const [step, setStep] = useState<Step>(1);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
-  // Profile Details
-  const [dateOfBirth, setDateOfBirth] = useState(''); // YYYY-MM-DD
+  const [showPassword, setShowPassword] = useState(false);
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [address, setAddress] = useState('');
-
-  // Medical & Emergency
   const [emergencyContactName, setEmergencyContactName] = useState('');
   const [emergencyContactPhone, setEmergencyContactPhone] = useState('');
-  const [bloodType, setBloodType] = useState('O+');
+  const [bloodType, setBloodType] = useState('Unknown');
   const [allergies, setAllergies] = useState('');
   const [obstetricHistory, setObstetricHistory] = useState('');
-
-  // DPA 2012 Consent Checkbox
   const [privacyConsent, setPrivacyConsent] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleRegister = async () => {
-    setErrorMsg(null);
-
-    // Validation
-    if (!fullName.trim()) {
-      setErrorMsg('Please enter your full name.');
+  const changeStep = (next: Step) => {
+    setError(null);
+    setStep(next);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const accountError = () => {
+    if (!fullName.trim()) return 'Enter your full name.';
+    if (!validEmail(email)) return 'Enter a valid email address.';
+    if (!phone.trim()) return 'Enter your mobile phone number.';
+    if (password.length < 6)
+      return 'Use at least 6 characters for your password.';
+    if (password !== confirmPassword) return 'Your passwords do not match.';
+    return null;
+  };
+  const showError = (message: string) => {
+    setError(message);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
+  const next = () => {
+    if (step === 1) {
+      const issue = accountError();
+      if (issue) {
+        showError(issue);
+        return;
+      }
+      changeStep(2);
+    } else if (step === 2) {
+      if (!validBirthDate(dateOfBirth)) {
+        showError(
+          'Enter a valid date of birth in YYYY-MM-DD format, or leave it blank.',
+        );
+        return;
+      }
+      changeStep(3);
+    }
+  };
+  const submit = async () => {
+    if (loading) return;
+    const issue = accountError();
+    if (issue) {
+      setStep(1);
+      showError(issue);
       return;
     }
-    if (!email.trim()) {
-      setErrorMsg('Please enter a valid email address.');
-      return;
-    }
-    if (!phone.trim()) {
-      setErrorMsg('Please enter your active contact number.');
-      return;
-    }
-    if (password.length < 6) {
-      setErrorMsg('Password must be at least 6 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match.');
+    if (!validBirthDate(dateOfBirth)) {
+      setStep(2);
+      showError('Enter a valid date of birth or leave it blank.');
       return;
     }
     if (!privacyConsent) {
-      setErrorMsg(
-        'You must acknowledge and consent to the Philippine Data Privacy Act agreement to register.'
-      );
+      showError('Please read and accept the data privacy consent to register.');
       return;
     }
-
+    setError(null);
     try {
       await signUp({
         email,
@@ -86,339 +128,446 @@ export default function RegisterScreen() {
         address: address.trim() || undefined,
         emergencyContactName: emergencyContactName.trim() || undefined,
         emergencyContactPhone: emergencyContactPhone.trim() || undefined,
-        bloodType,
+        bloodType: bloodType === 'Unknown' ? undefined : bloodType,
         allergies: allergies.trim() || undefined,
         obstetricHistory: obstetricHistory.trim() || undefined,
         privacyConsent: true,
       });
-
       router.replace('/(auth)/login');
     } catch (err: unknown) {
-      setErrorMsg(userFacingErrorMessage(err, 'We couldn’t create your account. Check your details and try again.'));
+      showError(
+        userFacingErrorMessage(
+          err,
+          'We couldn’t create your account. Check your details and try again.',
+        ),
+      );
     }
   };
+  const back = () =>
+    step === 1 ? router.back() : changeStep((step - 1) as Step);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={s.safe}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardContainer}
+        style={s.flex}
       >
+        <View style={s.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            disabled={loading}
+            onPress={back}
+            style={s.back}
+          >
+            <Ionicons name="arrow-back" size={22} color={C.primaryDark} />
+          </Pressable>
+          <Text style={s.stepNumber}>STEP {step} OF 3</Text>
+          <Text style={s.wordmark}>M-Care.</Text>
+        </View>
+        <View style={s.track}>
+          {STEPS.map((label, index) => (
+            <View key={label} style={s.trackItem}>
+              <View style={[s.trackLine, index + 1 <= step && s.trackActive]} />
+              <Text
+                style={[s.trackLabel, index + 1 === step && s.trackLabelActive]}
+              >
+                {label}
+              </Text>
+            </View>
+          ))}
+        </View>
         <ScrollView
-          contentContainerStyle={styles.scrollContainer}
+          ref={scroll}
+          contentContainerStyle={s.content}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View style={styles.header}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              onPress={() => router.back()}
-              style={styles.backButton}
-            >
-              <Text style={styles.backButtonText}>← Back</Text>
-            </TouchableOpacity>
-
-            <ScreenHeader title="Patient Registration" subtitle="M-Care OB-GYN Clinic & Ultrasound Record Setup" />
-          </View>
-
-          {errorMsg && (
-            <View accessibilityRole="alert" style={styles.errorBox}>
-              <Text style={styles.errorText}>{errorMsg}</Text>
+          {error && (
+            <View accessibilityRole="alert" style={s.error}>
+              <Ionicons name="alert-circle-outline" size={21} color={C.error} />
+              <Text style={s.errorText}>{error}</Text>
             </View>
           )}
-
-          {/* Section 1: Account & Identity */}
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>1. Account Information</Text>
-
-            <TextField label="Full Name *" containerStyle={styles.inputGroup} value={fullName} onChangeText={setFullName} />
-
-            <TextField label="Email Address *" containerStyle={styles.inputGroup} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
-
-            <TextField label="Mobile Phone Number *" containerStyle={styles.inputGroup} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-
-            <TextField label="Password (minimum 6 characters) *" containerStyle={styles.inputGroup} value={password} onChangeText={setPassword} secureTextEntry />
-
-            <TextField label="Confirm Password *" containerStyle={styles.inputGroup} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
-          </Card>
-
-          {/* Section 2: Personal Details */}
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>2. Personal Profile</Text>
-
-            <TextField label="Date of Birth (YYYY-MM-DD)" containerStyle={styles.inputGroup} value={dateOfBirth} onChangeText={setDateOfBirth} />
-
-            <TextField label="Home Address" containerStyle={styles.inputGroup} value={address} onChangeText={setAddress} />
-          </Card>
-
-          {/* Section 3: Clinical & Emergency Information */}
-          <Card style={styles.sectionCard}>
-            <Text style={styles.sectionTitle}>3. Clinical & Emergency Details</Text>
-
-            <TextField label="Emergency Contact Person & Relationship" containerStyle={styles.inputGroup} value={emergencyContactName} onChangeText={setEmergencyContactName} />
-
-            <TextField label="Emergency Contact Phone" containerStyle={styles.inputGroup} value={emergencyContactPhone} onChangeText={setEmergencyContactPhone} keyboardType="phone-pad" />
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Blood Type</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-                {BLOOD_TYPES.map((bt) => (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={`Blood Type ${bt}`}
-                    accessibilityState={{ selected: bloodType === bt }}
-                    key={bt}
-                    style={[styles.chip, bloodType === bt && styles.chipActive]}
-                    onPress={() => setBloodType(bt)}
-                  >
-                    <Text
-                      style={[styles.chipText, bloodType === bt && styles.chipTextActive]}
+          {step === 1 && (
+            <>
+              <Text accessibilityRole="header" style={s.title}>
+                Let's get to know you.
+              </Text>
+              <Text style={s.subtitle}>
+                Create your patient account using details we can use to contact
+                you.
+              </Text>
+              <View style={s.form}>
+                <TextField
+                  label="Full name *"
+                  value={fullName}
+                  onChangeText={setFullName}
+                  autoCapitalize="words"
+                  autoComplete="name"
+                />
+                <TextField
+                  label="Email address *"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                />
+                <TextField
+                  label="Mobile phone *"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                />
+                <TextField
+                  label="Password * (minimum 6 characters)"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                  trailing={
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      onPress={() => setShowPassword(!showPassword)}
+                      style={s.eye}
                     >
-                      {bt}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-
-            <TextField label="Known Drug or Food Allergies" containerStyle={styles.inputGroup} value={allergies} onChangeText={setAllergies} />
-
-            <TextField label="Obstetric / Gynecologic Notes" containerStyle={styles.inputGroup} value={obstetricHistory} onChangeText={setObstetricHistory} multiline numberOfLines={3} />
-          </Card>
-
-          {/* Section 4: Philippine Data Privacy Act Consent */}
-          <Card style={styles.consentCard}>
-            <TouchableOpacity
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: privacyConsent }}
-              style={styles.checkboxContainer}
-              onPress={() => setPrivacyConsent(!privacyConsent)}
-              activeOpacity={0.8}
-            >
-              <View
-                style={[
-                  styles.checkbox,
-                  privacyConsent && styles.checkboxChecked,
-                ]}
+                      <Ionicons
+                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                        size={22}
+                        color={C.primary}
+                      />
+                    </Pressable>
+                  }
+                />
+                <TextField
+                  label="Confirm password *"
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="new-password"
+                />
+              </View>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => router.push('/(auth)/login')}
+                style={s.signIn}
               >
-                {privacyConsent && <Text style={styles.checkmark}>✓</Text>}
+                <Text style={s.signInText}>Already registered? Sign in</Text>
+              </Pressable>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <Text accessibilityRole="header" style={s.title}>
+                Your care details.
+              </Text>
+              <Text style={s.subtitle}>
+                These details are optional. You can skip anything you're unsure
+                about.
+              </Text>
+              <View style={s.form}>
+                <TextField
+                  label="Date of birth (YYYY-MM-DD)"
+                  value={dateOfBirth}
+                  onChangeText={setDateOfBirth}
+                  placeholder="YYYY-MM-DD"
+                  maxLength={10}
+                />
+                <TextField
+                  label="Home address"
+                  value={address}
+                  onChangeText={setAddress}
+                />
+                <Text style={s.section}>Emergency contact</Text>
+                <TextField
+                  label="Name and relationship"
+                  value={emergencyContactName}
+                  onChangeText={setEmergencyContactName}
+                />
+                <TextField
+                  label="Phone number"
+                  value={emergencyContactPhone}
+                  onChangeText={setEmergencyContactPhone}
+                  keyboardType="phone-pad"
+                />
+                <Text style={s.section}>Health information</Text>
+                <Text style={s.fieldLabel}>Blood type (if known)</Text>
+                <View style={s.chips}>
+                  {BLOOD_TYPES.map((type) => (
+                    <Pressable
+                      key={type}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: bloodType === type }}
+                      accessibilityLabel={`Blood type ${type}`}
+                      onPress={() => setBloodType(type)}
+                      style={[s.chip, bloodType === type && s.chipActive]}
+                    >
+                      <Text
+                        style={[
+                          s.chipText,
+                          bloodType === type && s.chipTextActive,
+                        ]}
+                      >
+                        {type}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <TextField
+                  label="Known drug or food allergies"
+                  value={allergies}
+                  onChangeText={setAllergies}
+                  autoCorrect={false}
+                />
+                <TextField
+                  label="Obstetric or gynecologic notes"
+                  value={obstetricHistory}
+                  onChangeText={setObstetricHistory}
+                  multiline
+                  numberOfLines={3}
+                  autoCorrect={false}
+                />
               </View>
-              <View style={styles.consentTextContainer}>
-                <Text style={styles.consentTitle}>
-                  Data Privacy Consent (RA 10173) *
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <Text accessibilityRole="header" style={s.title}>
+                Your information, your choice.
+              </Text>
+              <Text style={s.subtitle}>
+                Please review the data privacy consent before creating your
+                account.
+              </Text>
+              <View style={s.consent}>
+                <View style={s.consentIcon}>
+                  <Ionicons
+                    name="shield-checkmark-outline"
+                    size={29}
+                    color={C.primaryDark}
+                  />
+                </View>
+                <Text style={s.section}>Data privacy consent (RA 10173)</Text>
+                <Text style={s.consentBody}>
+                  I hereby declare that I voluntarily give my consent to M-Care
+                  OB-GYN Clinic & Ultrasound to collect, process, and securely
+                  store my personal and sensitive health information strictly
+                  for medical consultation, treatment scheduling, and patient
+                  record management in accordance with the Philippine Data
+                  Privacy Act of 2012.
                 </Text>
-                <Text style={styles.consentDescription}>
-                  I hereby declare that I voluntarily give my consent to M-Care OB-GYN
-                  Clinic & Ultrasound to collect, process, and securely store my personal
-                  and sensitive health information strictly for medical consultation,
-                  treatment scheduling, and patient record management in accordance with the
-                  Philippine Data Privacy Act of 2012.
-                </Text>
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => router.push('/privacy')}
+                  style={s.policy}
+                >
+                  <Text style={s.policyText}>Read the privacy policy</Text>
+                  <Ionicons name="open-outline" size={16} color={C.primary} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: privacyConsent }}
+                  onPress={() => setPrivacyConsent(!privacyConsent)}
+                  style={s.checkRow}
+                >
+                  <View style={[s.check, privacyConsent && s.checkActive]}>
+                    {privacyConsent && (
+                      <Ionicons name="checkmark" color="#FFFFFF" size={19} />
+                    )}
+                  </View>
+                  <Text style={s.checkText}>
+                    I have read and agree to the data privacy consent.
+                  </Text>
+                </Pressable>
               </View>
-            </TouchableOpacity>
-          </Card>
-
-          {/* Submit Button */}
-          <Button onPress={handleRegister} loading={loading} disabled={loading}>Create Patient Account</Button>
-
-          <View style={styles.footerPrompt}>
-            <Text style={styles.footerText}>Already registered? </Text>
-            <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
-              <Text style={styles.loginLink}>Sign In Here</Text>
-            </TouchableOpacity>
-          </View>
-          <TouchableOpacity onPress={() => router.push('/privacy' as never)} accessibilityRole="link" style={{ marginTop: spacing.lg }}>
-            <Text style={{ color: Colors.primary, textAlign: 'center', textDecorationLine: 'underline' }}>Privacy Policy</Text>
-          </TouchableOpacity>
+            </>
+          )}
         </ScrollView>
+        <View style={s.footer}>
+          {step < 3 ? (
+            <Button onPress={next} disabled={loading}>
+              Continue
+            </Button>
+          ) : (
+            <Button
+              onPress={submit}
+              loading={loading}
+              disabled={loading || !privacyConsent}
+            >
+              Create patient account
+            </Button>
+          )}
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.brandWash,
-  },
-  keyboardContainer: {
-    flex: 1,
-  },
-  scrollContainer: {
-    padding: spacing.xl,
-    paddingBottom: spacing['4xl'],
-  },
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.brandWash },
+  flex: { flex: 1 },
   header: {
-    marginBottom: spacing.xl,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    gap: 12,
   },
-  backButton: {
-    marginBottom: spacing.sm,
+  back: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.background,
+    borderWidth: 1,
+    borderColor: C.border,
   },
-  backButtonText: {
-    fontSize: typography.small.fontSize,
-    fontWeight: '600',
-    color: Colors.primary,
+  wordmark: {
+    fontSize: 19,
+    color: C.primaryDark,
+    fontWeight: '800',
+    letterSpacing: -0.7,
   },
-  title: {
-    fontSize: typography.heading.fontSize,
+  stepNumber: {
+    fontSize: 11,
     fontWeight: '700',
-    color: Colors.text,
+    color: C.textSecondary,
+    letterSpacing: 0.8,
+  },
+  track: {
+    flexDirection: 'row',
+    paddingHorizontal: 24,
+    paddingVertical: 18,
+    gap: 9,
+  },
+  trackItem: { flex: 1, gap: 7 },
+  trackLine: { height: 4, borderRadius: 2, backgroundColor: C.brandSoft },
+  trackActive: { backgroundColor: C.primary },
+  trackLabel: { fontSize: 12, color: C.textSecondary },
+  trackLabelActive: { fontWeight: '700', color: C.primaryDark },
+  content: { paddingHorizontal: 24, paddingBottom: 26, gap: 13 },
+  title: {
+    color: C.text,
+    fontFamily: Platform.select({
+      ios: 'Georgia',
+      android: 'serif',
+      default: 'serif',
+    }),
+    fontSize: 35,
+    lineHeight: 42,
+    letterSpacing: -1,
   },
   subtitle: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textSecondary,
-    marginTop: spacing.xs,
+    color: C.textSecondary,
+    fontSize: 15,
+    lineHeight: 23,
+    marginBottom: 9,
   },
-  errorBox: {
-    backgroundColor: Colors.errorBackground,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.error,
-  },
-  errorText: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.error,
-    fontWeight: '500',
-  },
-  sectionCard: {
-    marginBottom: spacing.lg,
-  },
-  sectionTitle: {
-    fontSize: typography.body.fontSize,
-    fontWeight: '700',
-    color: Colors.primaryDark,
-    marginBottom: spacing.lg,
-  },
-  inputGroup: {
-    marginBottom: spacing.lg,
-  },
-  label: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '600',
-    color: Colors.text,
-    marginBottom: spacing.sm,
-  },
-  input: {
-    height: 48,
-    borderRadius: radius.md,
+  form: {
+    gap: 17,
+    backgroundColor: C.background,
+    padding: 18,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: Colors.border,
-    paddingHorizontal: spacing.lg,
-    fontSize: typography.small.fontSize,
-    color: Colors.text,
-    backgroundColor: Colors.surface,
+    borderColor: C.border,
   },
-  multilineInput: {
-    height: 72,
-    paddingTop: spacing.sm,
-    textAlignVertical: 'top',
+  eye: {
+    minHeight: 44,
+    minWidth: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  chipRow: {
-    flexDirection: 'row',
-    paddingVertical: spacing.xs,
+  section: {
+    color: C.primaryDark,
+    fontWeight: '700',
+    fontSize: 18,
+    lineHeight: 24,
   },
+  fieldLabel: { color: C.text, fontSize: 14, fontWeight: '600' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: -8 },
   chip: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.xl,
     borderWidth: 1,
-    borderColor: Colors.border,
-    marginRight: spacing.sm,
-    backgroundColor: Colors.surface,
+    borderColor: C.border,
+    borderRadius: 14,
+    minHeight: 44,
+    minWidth: 52,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  chipActive: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.brandSoft,
-  },
-  chipText: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textSecondary,
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: Colors.primaryDark,
-  },
-  consentCard: {
-    backgroundColor: Colors.errorBackground,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    marginBottom: spacing.xl,
+  chipActive: { backgroundColor: C.primary, borderColor: C.primary },
+  chipText: { color: C.text, fontSize: 14, fontWeight: '600' },
+  chipTextActive: { color: C.textOnPrimary },
+  signIn: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  signInText: { color: C.primary, fontSize: 14, fontWeight: '700' },
+  consent: {
+    backgroundColor: C.background,
     borderWidth: 1,
-    borderColor: Colors.errorBackground,
+    borderColor: C.border,
+    borderRadius: 24,
+    padding: 22,
+    gap: 17,
   },
-  checkboxContainer: {
+  consentIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.brandSoft,
+  },
+  consentBody: { color: C.textSecondary, lineHeight: 24, fontSize: 15 },
+  policy: { flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44 },
+  policyText: {
+    color: C.primary,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+    flexShrink: 1,
+  },
+  checkRow: {
     flexDirection: 'row',
+    gap: 12,
     alignItems: 'flex-start',
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderColor: C.border,
+    minHeight: 48,
   },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: radius.sm,
-    borderWidth: 2,
-    borderColor: Colors.primary,
-    marginRight: spacing.md,
+  check: {
+    height: 25,
+    width: 25,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: C.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: spacing.xs,
-    backgroundColor: Colors.background,
   },
-  checkboxChecked: {
-    backgroundColor: Colors.primary,
+  checkActive: { backgroundColor: C.primary },
+  checkText: { color: C.text, flex: 1, fontSize: 14, lineHeight: 22 },
+  footer: {
+    backgroundColor: C.background,
+    borderTopWidth: 1,
+    borderColor: C.borderLight,
+    paddingHorizontal: 24,
+    paddingVertical: 13,
   },
-  checkmark: {
-    color: Colors.background,
-    fontSize: typography.small.fontSize,
-    fontWeight: 'bold',
-  },
-  consentTextContainer: {
-    flex: 1,
-  },
-  consentTitle: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '700',
-    color: Colors.error,
-    marginBottom: spacing.xs,
-  },
-  consentDescription: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.error,
-    lineHeight: typography.caption.lineHeight,
-  },
-  submitButton: {
-    height: 52,
-    borderRadius: radius.lg,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.primaryDark,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  submitButtonText: {
-    color: Colors.background,
-    fontSize: typography.body.fontSize,
-    fontWeight: '700',
-  },
-  footerPrompt: {
+  error: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: spacing.xl,
+    gap: 9,
+    padding: 13,
+    backgroundColor: C.errorBackground,
+    borderRadius: 14,
   },
-  footerText: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textSecondary,
-  },
-  loginLink: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
+  errorText: { color: C.error, flex: 1, fontSize: 14, lineHeight: 21 },
 });
-

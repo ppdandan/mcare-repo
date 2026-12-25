@@ -75,7 +75,7 @@ export default function ProfileScreen() {
         .update({
           emergency_contact_name: emergencyName.trim() || null,
           emergency_contact_phone: emergencyPhone.trim() || null,
-          blood_type: bloodType,
+          blood_type: bloodType === 'Unknown' ? null : bloodType,
           allergies: allergies.trim() || null,
           obstetric_history: obstetricHistory.trim() || null,
         })

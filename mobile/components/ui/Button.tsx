@@ -55,7 +55,7 @@ export default function Button({
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 48,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -63,10 +63,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     borderWidth: 1,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderCurve: 'continuous',
   },
-  label: { ...typography.small, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
+  label: { ...typography.body, fontWeight: '700', textAlign: 'center', flexShrink: 1 },
   pressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
   disabled: { opacity: 0.55 },
 });
+
