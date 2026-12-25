@@ -9,6 +9,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   Modal,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -22,11 +23,14 @@ export default function RecordsScreen() {
   const { patient } = useAuth();
   const [records, setRecords] = useState<MedicalRecordWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [search, setSearch] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<MedicalRecordWithDetails | null>(null);
 
   const fetchRecords = useCallback(async () => {
-    if (!patient?.id) return;
+    if (!patient?.id) { setLoading(false); setRefreshing(false); setRecords([]); return; }
+    setLoadError(false);
     try {
       const { data, error } = await supabase
         .from('medical_records')
@@ -44,13 +48,11 @@ export default function RecordsScreen() {
         .eq('patient_id', patient.id)
         .order('visit_date', { ascending: false });
 
-      if (error) {
-        console.error('Error fetching medical records:', error);
-      } else if (data) {
-        setRecords(data as unknown as MedicalRecordWithDetails[]);
-      }
+      if (error) throw error;
+      setRecords((data ?? []) as unknown as MedicalRecordWithDetails[]);
     } catch (err) {
       console.error('Fetch records error:', err);
+      setLoadError(true);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -80,22 +82,32 @@ export default function RecordsScreen() {
     }
   };
 
+  const term = search.trim().toLowerCase();
+  const visibleRecords = records.filter((record) => !term || [
+    formatManilaDate(record.visit_date), record.doctor?.profile?.full_name, record.chief_complaint, record.diagnosis,
+  ].some((value) => value?.toLowerCase().includes(term)));
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Medical History & Records</Text>
+          <Text style={styles.headerTitle}>Medical records</Text>
           <Text style={styles.headerSubtitle}>
-            Read-only clinical charts, laboratory findings, and prescriptions
+            Review your past consultations and clinical notes.
           </Text>
 
           {/* DPA Banner */}
           <View style={styles.dpaBanner}>
             <Text style={styles.dpaBannerText}>
-              🔒 Protected Health Information • Philippine Data Privacy Act of 2012
+              Private to your patient account
             </Text>
           </View>
+          {!loading && !loadError && records.length > 0 && <View style={styles.searchBox}>
+            <Ionicons name="search-outline" size={20} color={Colors.textSecondary}/>
+            <TextInput accessibilityLabel="Search medical records" placeholder="Search by date, doctor or diagnosis" placeholderTextColor={Colors.textLight} autoCorrect={false} spellCheck={false} autoComplete="off" value={search} onChangeText={setSearch} style={styles.searchInput}/>
+            {!!search && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')} style={styles.clearSearch}><Ionicons name="close-circle" size={20} color={Colors.primary}/></TouchableOpacity>}
+          </View>}
         </View>
 
         {/* Content */}
@@ -114,6 +126,13 @@ export default function RecordsScreen() {
               <ActivityIndicator size="large" color={Colors.primary} />
               <Text style={styles.loadingText}>Loading confidential records...</Text>
             </View>
+          ) : loadError ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="cloud-offline-outline" size={36} color={Colors.primary}/>
+              <Text style={styles.emptyTitle}>Couldn't load your records</Text>
+              <Text style={styles.emptyText}>Check your connection and try again.</Text>
+              <TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => { setLoading(true); void fetchRecords(); }}><Text style={styles.retryText}>Try again</Text></TouchableOpacity>
+            </View>
           ) : records.length === 0 ? (
             <View style={styles.emptyCard}>
               <Ionicons name="document-text-outline" size={40} color={Colors.primary} style={styles.emptyIcon} />
@@ -123,10 +142,14 @@ export default function RecordsScreen() {
                 following your completed clinic consultations.
               </Text>
             </View>
+          ) : visibleRecords.length === 0 ? (
+            <View style={styles.emptyCard}><Text style={styles.emptyTitle}>No matching records</Text><Text style={styles.emptyText}>Try a different search.</Text></View>
           ) : (
-            records.map((rec) => (
+            visibleRecords.map((rec) => (
               <TouchableOpacity
                 key={rec.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Consultation on ${formatManilaDate(rec.visit_date)}`}
                 style={styles.card}
                 onPress={() => handleOpenDetail(rec)}
                 activeOpacity={0.8}
@@ -161,7 +184,7 @@ export default function RecordsScreen() {
                 </View>
 
                 <View style={styles.cardFooter}>
-                  <Text style={styles.viewDetailText}>Tap to view prescription & vitals →</Text>
+                  <Text style={styles.viewDetailText}>View consultation details →</Text>
                 </View>
               </TouchableOpacity>
             ))
@@ -282,7 +305,7 @@ export default function RecordsScreen() {
 
                   <View style={styles.auditStamp}>
                     <Text style={styles.auditStampText}>
-                      Audited under RA 10173 • Access timestamp logged to audit_logs
+                      Keep this information private.
                     </Text>
                   </View>
                 </ScrollView>
@@ -296,6 +319,11 @@ export default function RecordsScreen() {
 }
 
 const styles = StyleSheet.create({
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: radius.lg, backgroundColor: Colors.brandWash, borderWidth: 1, borderColor: Colors.border, marginTop: 14, paddingHorizontal: 12, minHeight: 48 },
+  searchInput: { flex: 1, minWidth: 0, color: Colors.text, fontSize: 14, minHeight: 48 },
+  clearSearch: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  retryButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.primary, paddingHorizontal: 24, borderRadius: radius.md, marginTop: 12 },
+  retryText: { color: Colors.textOnPrimary, fontSize: 14, fontWeight: '700' },
   safeArea: {
     flex: 1,
     backgroundColor: Colors.brandWash,
@@ -349,7 +377,7 @@ const styles = StyleSheet.create({
   emptyCard: {
     backgroundColor: Colors.background,
     borderRadius: radius.xl,
-    padding: 0,
+    padding: spacing.xl,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: Colors.surfaceAlt,
@@ -579,3 +607,4 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
   },
 });
+

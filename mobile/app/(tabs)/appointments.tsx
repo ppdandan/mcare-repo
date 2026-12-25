@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/theme';
@@ -134,9 +135,9 @@ export default function AppointmentsScreen() {
   const getStatusBadgeStyle = (status: AppointmentStatus) => {
     switch (status) {
       case 'approved':
-        return { tone: 'success' as const, label: 'Approved' };
+        return { tone: 'success' as const, label: 'Confirmed' };
       case 'pending':
-        return { tone: 'warning' as const, label: 'Pending Staff Review' };
+        return { tone: 'warning' as const, label: 'Pending' };
       case 'rescheduled':
         return { tone: 'info' as const, label: 'Rescheduled' };
       case 'completed':
@@ -151,11 +152,11 @@ export default function AppointmentsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.container}>
         {/* Header */}
         <View style={styles.header}>
-          <ScreenHeader title="My Clinic Visits" subtitle="Live appointment tracking & consultation history" />
+          <ScreenHeader title="My visits" subtitle="Follow your appointments and past consultations." />
 
           {/* Segmented Tabs */}
           <View style={styles.tabContainer}>
@@ -168,7 +169,7 @@ export default function AppointmentsScreen() {
               <Text
                 style={[styles.tabText, activeTab === 'upcoming' && styles.tabTextActive]}
               >
-                Upcoming & Active
+                Upcoming
               </Text>
             </TouchableOpacity>
 
@@ -181,7 +182,7 @@ export default function AppointmentsScreen() {
               <Text
                 style={[styles.tabText, activeTab === 'history' && styles.tabTextActive]}
               >
-                Visit History
+                History
               </Text>
             </TouchableOpacity>
           </View>
@@ -224,16 +225,14 @@ export default function AppointmentsScreen() {
               return (
                 <Card key={appt.id} style={styles.card}>
                   <View style={styles.cardHeader}>
-                    <Text style={styles.serviceName}>{appt.service?.name}</Text>
+                    <Text style={styles.serviceName}>{appt.service?.name ?? 'Clinic visit'}</Text>
                     <Badge tone={badge.tone}>{badge.label}</Badge>
                   </View>
 
                   <Text style={styles.doctorName}>
-                    {appt.doctor?.profile?.full_name ?? 'Dr. Bernice Paule'}
+                    {appt.doctor?.profile?.full_name ?? 'Clinic doctor'}
                   </Text>
-                  <Text style={styles.roomText}>
-                    📍 {appt.doctor?.room ?? 'Room 201'}
-                  </Text>
+                  {!!appt.doctor?.room && <Text style={styles.roomText}>{appt.doctor.room}</Text>}
 
                   <View style={styles.divider} />
 
@@ -246,6 +245,14 @@ export default function AppointmentsScreen() {
                     </Text>
                   </View>
 
+                  {isUpcoming && <View style={styles.statusPanel}>
+                    <View style={styles.statusIcon}><Ionicons name={appt.status === 'approved' ? 'checkmark-circle-outline' : appt.status === 'rescheduled' ? 'calendar-outline' : 'time-outline'} size={23} color={Colors.primaryDark}/></View>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={styles.statusTitle}>{appt.status === 'approved' ? 'Your visit is confirmed' : appt.status === 'rescheduled' ? 'Your appointment was rescheduled' : 'Waiting for clinic confirmation'}</Text>
+                      <Text style={styles.statusDescription}>{appt.status === 'approved' ? 'Review your visit time before heading to the clinic.' : appt.status === 'rescheduled' ? 'Review the updated date and time above.' : 'The clinic will review your request and update your appointment.'}</Text>
+                    </View>
+                  </View>}
+
                   {appt.notes && (
                     <View style={styles.notesBox}>
                       <Text style={styles.notesLabel}>Notes:</Text>
@@ -255,13 +262,15 @@ export default function AppointmentsScreen() {
 
                   {isUpcoming && (
                     <View style={styles.cardActions}>
+                      <Button variant="outline" style={{ flex: 1 }} onPress={() => router.push('/inquiry')}>Contact clinic</Button>
                       <Button
+                        style={{ flex: 1 }}
                         variant="destructive"
                         onPress={() => handleCancelAppointment(appt)}
                         loading={cancellingId === appt.id}
                         disabled={cancellingId === appt.id}
                       >
-                        Cancel Booking
+                        Cancel visit
                       </Button>
                     </View>
                   )}
@@ -466,6 +475,10 @@ const styles = StyleSheet.create({
     color: Colors.text,
     lineHeight: typography.caption.lineHeight,
   },
+  statusPanel: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.brandWash, borderRadius: 14, padding: 13, marginTop: 10 },
+  statusIcon: { height: 39, width: 39, borderRadius: 20, backgroundColor: Colors.brandSoft, alignItems: 'center', justifyContent: 'center' },
+  statusTitle: { fontSize: 14, fontWeight: '700', color: Colors.primaryDark },
+  statusDescription: { fontSize: 12, color: Colors.textSecondary, lineHeight: 18 },
   cardActions: {
     marginTop: spacing.lg,
     paddingTop: spacing.sm,
@@ -473,6 +486,8 @@ const styles = StyleSheet.create({
     borderTopColor: Colors.surfaceAlt,
     flexDirection: 'row',
     justifyContent: 'flex-end',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
   cancelBtn: {
     paddingVertical: spacing.sm,
@@ -488,4 +503,5 @@ const styles = StyleSheet.create({
     color: Colors.error,
   },
 });
+
 

@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/theme';
@@ -29,7 +30,7 @@ export default function ProfileScreen() {
   const [address, setAddress] = useState('');
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState('');
-  const [bloodType, setBloodType] = useState('O+');
+  const [bloodType, setBloodType] = useState('Unknown');
   const [allergies, setAllergies] = useState('');
   const [obstetricHistory, setObstetricHistory] = useState('');
 
@@ -46,7 +47,7 @@ export default function ProfileScreen() {
     if (patient) {
       setEmergencyName(patient.emergency_contact_name || '');
       setEmergencyPhone(patient.emergency_contact_phone || '');
-      setBloodType(patient.blood_type || 'O+');
+      setBloodType(patient.blood_type || 'Unknown');
       setAllergies(patient.allergies || '');
       setObstetricHistory(patient.obstetric_history || '');
     }
@@ -127,7 +128,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={{ flex: 1 }}
@@ -135,9 +136,20 @@ export default function ProfileScreen() {
         <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
           {/* Header */}
           <View style={styles.header}>
-            <ScreenHeader title="Patient Profile & Health Details" subtitle="Keep your contact and emergency information up to date" />
+            <ScreenHeader title="Your profile" subtitle="Manage your personal and health information." />
           </View>
 
+          <View style={styles.profileSummary}>
+            <View style={styles.avatar}><Ionicons name="person-outline" size={26} color={Colors.primaryDark}/></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.profileName}>{profile?.full_name || 'Patient'}</Text>
+              <Text style={styles.profileLabel}>M-Care patient account</Text>
+            </View>
+          </View>
+          <View style={styles.shortcutRow}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(tabs)/notifications')} style={styles.shortcut}><Ionicons name="notifications-outline" size={19} color={Colors.primary}/><Text style={styles.shortcutLabel}>Notifications</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" onPress={() => router.push('/(tabs)/transactions')} style={styles.shortcut}><Ionicons name="receipt-outline" size={19} color={Colors.primary}/><Text style={styles.shortcutLabel}>Payments</Text></TouchableOpacity>
+          </View>
           {/* Section 1: Basic Information */}
           <Card style={styles.card}>
             <Text style={styles.cardSectionTitle}>Account Details</Text>
@@ -210,6 +222,13 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  profileSummary: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, backgroundColor: Colors.brandSoft, padding: 18, marginBottom: 16 },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.background, alignItems: 'center', justifyContent: 'center' },
+  profileName: { color: Colors.primaryDark, fontWeight: '700', fontSize: 20 },
+  profileLabel: { color: Colors.textSecondary, fontSize: 13, marginTop: 4 },
+  shortcutRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  shortcut: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: Colors.background, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, padding: 7 },
+  shortcutLabel: { color: Colors.primaryDark, fontSize: 13, fontWeight: '600', flexShrink: 1 },
   safeArea: { flex: 1, backgroundColor: Colors.brandWash },
   container: { flexGrow: 1, padding: spacing.xl, paddingBottom: spacing['4xl'] },
   header: { marginBottom: spacing.lg },
@@ -299,3 +318,4 @@ const styles = StyleSheet.create({
   },
   deleteBtnText: { color: Colors.background, fontSize: typography.small.fontSize, fontWeight: '700' },
 });
+

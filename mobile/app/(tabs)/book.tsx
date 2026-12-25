@@ -211,8 +211,8 @@ export default function BookScreen() {
       }
 
       Alert.alert(
-        'Booking Request Submitted! 🎉',
-        'Your appointment request has been scheduled. Clinic staff will verify and confirm your slot shortly.',
+        'Request sent',
+        'Your visit is awaiting clinic confirmation. You can track its status in My visits.',
         [
           {
             text: 'View My Visits',
@@ -241,13 +241,20 @@ export default function BookScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.container}>
         {/* Header with Step Indicator */}
         <View style={styles.header}>
-          <ScreenHeader title="Book Clinic Visit" subtitle={`Step ${step} of 4`} />
-          <View style={styles.progressBar}>
-            <View style={[styles.progressFill, { width: `${(step / 4) * 100}%` }]} />
+          <ScreenHeader title="Book a visit" subtitle="Choose what works for you." />
+          <View accessibilityLabel={`Step ${step} of 4`} style={styles.stepTrack}>
+            {['Service', 'Date', 'Time', 'Review'].map((label, index) => (
+              <View key={label} style={styles.stepItem}>
+                <View style={[styles.stepLine, index + 1 <= step && styles.stepLineActive]} />
+                <Text style={[styles.stepLabel, index + 1 === step && styles.stepLabelActive]}>
+                  {index + 1 < step ? '✓ ' : ''}{label}
+                </Text>
+              </View>
+            ))}
           </View>
         </View>
 
@@ -280,11 +287,12 @@ export default function BookScreen() {
                     >
                       <Card style={[styles.card, selectedService?.id === svc.id && styles.cardActive]}>
                       <View style={styles.serviceRow}>
-                        <View style={{ flex: 1 }}>
+                        <View style={styles.serviceIcon}><Ionicons name="medical-outline" size={22} color={Colors.primary} /></View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
                           <Text style={styles.cardTitle}>{svc.name}</Text>
                           <Text style={styles.cardDescription}>{svc.description}</Text>
                         </View>
-                        <Badge tone="neutral">{svc.duration_minutes} min</Badge>
+                        <View style={styles.selectionMeta}><Badge tone="neutral">{svc.duration_minutes} min</Badge><Ionicons name={selectedService?.id === svc.id ? "checkmark-circle" : "ellipse-outline"} size={23} color={selectedService?.id === svc.id ? Colors.primary : Colors.textSecondary} /></View>
                       </View>
                       </Card>
                     </TouchableOpacity>
@@ -469,7 +477,7 @@ export default function BookScreen() {
 
                   <View style={styles.exclusionNote}>
                     <Text style={styles.exclusionText}>
-                      🔒 Protected by PostgreSQL double-booking prevention. Once submitted, your slot is locked in real-time.
+                      Your request is checked against available clinic times. You’ll receive an update when the clinic confirms your visit.
                     </Text>
                   </View>
                 </View>
@@ -495,7 +503,7 @@ export default function BookScreen() {
               onPress={() => setStep((s) => (s + 1) as 1 | 2 | 3 | 4)}
             >Next</Button>
           ) : (
-            <Button style={styles.nextAction} onPress={handleConfirmBooking} loading={submitting} disabled={submitting}>Confirm & Book</Button>
+            <Button style={styles.nextAction} onPress={handleConfirmBooking} loading={submitting} disabled={submitting}>Send booking request</Button>
           )}
         </View>
       </View>
@@ -530,17 +538,14 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
     textTransform: 'uppercase',
   },
-  progressBar: {
-    height: 4,
-    backgroundColor: Colors.brandSoft,
-    borderRadius: radius.sm,
-    marginTop: spacing.sm,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Colors.primary,
-  },
+  stepTrack: { flexDirection: 'row', gap: 6, marginTop: 20 },
+  stepItem: { flex: 1, gap: 7 },
+  stepLine: { height: 4, borderRadius: 2, backgroundColor: Colors.brandSoft },
+  stepLineActive: { backgroundColor: Colors.primary },
+  stepLabel: { fontSize: 11, color: Colors.textSecondary, fontWeight: '500' },
+  stepLabelActive: { color: Colors.primaryDark, fontWeight: '800' },
+  serviceIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.brandSoft, marginRight: 10 },
+  selectionMeta: { alignItems: 'flex-end', gap: 8 },
   scrollContent: {
     padding: spacing.xl,
     paddingBottom: spacing['3xl'],
@@ -586,6 +591,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 4,
   },
   cardTitle: {
     fontSize: typography.small.fontSize,
@@ -962,4 +968,5 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
 });
+
 
