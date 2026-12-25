@@ -141,7 +141,7 @@ export default function DashboardLayout({
     return <div className="shell-brand">
       <img src="/logo.png" alt={labels ? "" : "M-Care"} width={32} height={38} className="h-9 w-8 shrink-0 object-contain" />
       {labels && <div><strong className="block text-lg leading-tight">M-Care</strong>
-        <span className="text-xs text-base-content/75">OB-GYN Clinic</span></div>}
+        <span className="text-xs text-base-content/75">OB-GYNE & Ultrasound</span></div>}
     </div>;
   }
 
@@ -151,12 +151,13 @@ export default function DashboardLayout({
 
   return (
     <div className="dashboard-shell">
-      <aside id="desktop-navigation" aria-label="Sidebar" className={`shell-sidebar ${expanded ? "w-64" : "w-16"}`}>
+      <aside id="desktop-navigation" aria-label="Sidebar" className={`shell-sidebar ${expanded ? "w-[264px]" : "w-[76px]"}`}>
         {brand(expanded)}
         {renderNavigation(expanded)}
         {expanded && profile && <div className="shell-account">
-          <span className="block truncate font-semibold">{profile.full_name}</span>
-          <span className="capitalize text-base-content/75">{profile.role}</span>
+          <span aria-hidden="true" className="shell-avatar">{profile.full_name?.trim().charAt(0).toUpperCase() || "M"}</span>
+          <div className="min-w-0"><span className="block truncate font-semibold">{profile.full_name}</span>
+          <span className="capitalize text-xs text-base-content/75">{profile.role}</span></div>
         </div>}
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -167,8 +168,8 @@ export default function DashboardLayout({
           </button>
           <button className="shell-control inline-flex md:hidden" aria-label="Open navigation" aria-haspopup="dialog"
             onClick={() => drawer.current?.showModal()}><Icon name="menu" size={20} /></button>
-          <h1 className="min-w-0 flex-1 text-lg font-semibold leading-tight">{pageTitle}</h1>
-          <button className="shell-control inline-flex gap-2 px-3" onClick={handleSignOut} aria-label="Sign out">
+          <div className="min-w-0 flex-1"><p className="hidden text-xs text-base-content/60 sm:block">Clinic workspace</p><h1 className="truncate text-lg font-semibold leading-tight">{pageTitle}</h1></div>
+          <button className="shell-control inline-flex gap-2 border border-base-300 px-3" onClick={handleSignOut} aria-label="Sign out">
             <Icon name="logout" size={18} /><span className="hidden sm:inline">Sign out</span>
           </button>
         </header>

@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { registeredPatients } from "@/lib/registered-patients";
 import { createClient } from "@/lib/supabase/client";
 import type { AppointmentWithDetails } from "@m-care/shared";
 import { formatManilaDateTime } from "@m-care/shared";
-import Icon from "@/components/Icon";
+import Icon, { type IconName } from "@/components/Icon";
 import { userFacingErrorMessage } from "@m-care/shared";
 
 export default function DashboardOverviewPage() {
@@ -15,7 +15,7 @@ export default function DashboardOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const fetchOverviewData = useCallback(async () => {
     setLoadError(null);
@@ -39,7 +39,8 @@ export default function DashboardOverviewPage() {
         registeredPatients(supabase, { head: true }),
       ]);
 
-      if (apptRes.data) setAppointments(apptRes.data as unknown as AppointmentWithDetails[]);
+      if (apptRes.error) throw apptRes.error;
+      setAppointments((apptRes.data ?? []) as unknown as AppointmentWithDetails[]);
       if (patRes.error) throw patRes.error;
       setPatientCount(patRes.count);
     } catch (err) {
@@ -80,96 +81,73 @@ export default function DashboardOverviewPage() {
     const apptDate = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Manila",
     }).format(new Date(a.start_time));
-    return apptDate === todayStr;
+    return apptDate === todayStr && a.status !== "cancelled" && a.status !== "no_show";
   });
 
+  const clinicDate = new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila", weekday: "long", month: "long", day: "numeric", year: "numeric",
+  }).format(new Date());
+  const count = (value: number | null) => loading ? "…" : loadError || value == null ? "—" : value;
+  const metricCards: { label: string; value: number | null; icon: IconName; detail: string; accent: string; href: string }[] = [
+    { label: "Pending requests", value: pendingAppointments.length, icon: "clock", detail: "Awaiting review", accent: "amber", href: "/dashboard/appointments" },
+    { label: "Confirmed bookings", value: approvedAppointments.length, icon: "check-circle", detail: "Approved appointments", accent: "green", href: "/dashboard/appointments" },
+    { label: "Scheduled today", value: todayAppointments.length, icon: "calendar", detail: "Today's clinic visits", accent: "plum", href: "/dashboard/appointments" },
+    { label: "Registered patients", value: patientCount, icon: "users", detail: "Active patient accounts", accent: "plum", href: "/dashboard/patients" },
+  ];
+
   return (
-    <div className="space-y-8">
-      {/* Overview Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-base-100 p-6 rounded-2xl border border-base-300 shadow-sm">
-        <div>
-          <div className="flex items-center space-x-2">
-            <h1 className="text-2xl font-bold text-base-content tracking-tight">Today's Clinic Overview</h1>
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-          </div>
-          <p className="text-sm text-base-content/70 mt-1">
-            Real-time appointment intake, doctor schedules, and patient triage monitoring
-          </p>
+    <div className="overview-page space-y-7">
+      <section className="overview-welcome">
+        <div className="overview-welcome-content">
+          <p className="overview-date"><Icon name="calendar" size={16} />{clinicDate}</p>
+          <h2>Today's clinic overview.</h2>
+          <p>Review incoming appointments and keep the day's care on track.</p>
+          <Link href="/dashboard/appointments" className="overview-hero-action">Open appointments <Icon name="chevron-right" size={18} /></Link>
         </div>
+        <div className="overview-hero-aside">
+          <span className="overview-hero-icon"><Icon name="calendar" size={24} /></span>
+          <span className="overview-hero-number">{count(todayAppointments.length)}</span>
+          <span className="overview-hero-label">Visits on today's schedule</span>
+          <Link href="/dashboard/schedules">Doctor schedules <Icon name="chevron-right" size={15} /></Link>
+        </div>
+      </section>
 
-        <div className="flex items-center space-x-3">
-          <Link
-            href="/dashboard/appointments"
-            className="inline-flex min-h-11 items-center px-4 bg-primary hover:bg-primary-focus text-white font-semibold rounded-xl text-xs shadow-sm transition"
-          >
-            Open Live Calendar →
-          </Link>
-        </div>
-      </div>
+      <section aria-label="Clinic statistics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {metricCards.map(metric => <Link key={metric.label} href={metric.href} className="overview-metric">
+          <div className="overview-metric-header"><span className={`overview-metric-icon ${metric.accent}`}><Icon name={metric.icon} size={20} /></span><Icon name="chevron-right" size={17} className="overview-metric-arrow" /></div>
+          <p className="overview-metric-value">{count(metric.value)}</p>
+          <p className="overview-metric-label">{metric.label}</p>
+          <p className="overview-metric-detail">{metric.detail}</p>
+        </Link>)}
+      </section>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-base-100 p-5 rounded-xl border border-base-300 shadow-sm">
-          <div className="flex items-center justify-between text-base-content/60 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Pending Triage</span>
-            <Icon name="clock" size={18} />
-          </div>
-          <p className="text-3xl font-extrabold text-amber-600">
-            {loading ? "..." : pendingAppointments.length}
-          </p>
-          <p className="text-xs text-base-content/70 mt-1">Requires receptionist review</p>
-        </div>
-
-        <div className="bg-base-100 p-5 rounded-xl border border-base-300 shadow-sm">
-          <div className="flex items-center justify-between text-base-content/60 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Confirmed Bookings</span>
-            <Icon name="check-circle" size={18} />
-          </div>
-          <p className="text-3xl font-extrabold text-emerald-600">
-            {loading ? "..." : approvedAppointments.length}
-          </p>
-          <p className="text-xs text-base-content/70 mt-1">Approved & active in system</p>
-        </div>
-
-        <div className="bg-base-100 p-5 rounded-xl border border-base-300 shadow-sm">
-          <div className="flex items-center justify-between text-base-content/60 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Consultations Today</span>
-            <Icon name="stethoscope" size={18} />
-          </div>
-          <p className="text-3xl font-extrabold text-primary">
-            {loading ? "..." : todayAppointments.length}
-          </p>
-          <p className="text-xs text-base-content/70 mt-1">Scheduled for {todayStr}</p>
-        </div>
-
-        <div className="bg-base-100 p-5 rounded-xl border border-base-300 shadow-sm">
-          <div className="flex items-center justify-between text-base-content/60 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Registered Patients</span>
-            <Icon name="users" size={18} />
-          </div>
-          <p className="text-3xl font-extrabold text-base-content">
-            {loading ? "..." : patientCount ?? "Unavailable"}
-          </p>
-          <p className="text-xs text-base-content/70 mt-1">Active patient accounts</p>
-        </div>
-      </div>
+      <section aria-label="Today's schedule" className="overview-panel">
+        <header className="overview-panel-header"><div><h2>Today's appointments</h2><p>Scheduled visits in Manila time.</p></div><Link href="/dashboard/appointments" className="overview-panel-link">View calendar <Icon name="chevron-right" size={16} /></Link></header>
+        {loading ? <p className="overview-empty">Loading appointments…</p> : loadError ? <p className="overview-empty">Schedule is unavailable.</p> : todayAppointments.length === 0 ? <div className="overview-empty"><span className="overview-empty-icon"><Icon name="calendar" size={23} /></span><strong>No visits scheduled for today.</strong><p>Upcoming appointments are available in the calendar.</p></div> : <div className="overview-schedule-list">
+          {todayAppointments.slice(0, 5).map(appt => <Link href="/dashboard/appointments" className="overview-schedule-row" key={appt.id}>
+            <span className="overview-schedule-time">{formatManilaDateTime(appt.start_time, { hour: "numeric", minute: "2-digit" })}</span>
+            <span className="overview-schedule-person"><strong>{appt.patient?.profile?.full_name || "Patient"}</strong><small>{appt.service?.name || "Clinic consultation"}</small></span>
+            <span className="overview-schedule-status">{appt.status.replaceAll("_", " ")}</span><Icon name="chevron-right" size={16} />
+          </Link>)}
+        </div>}
+      </section>
 
       {/* Urgent Pending Triage Table */}
-      <div className="bg-base-100 rounded-2xl border border-base-300 shadow-sm overflow-hidden">
-        <div className="p-6 border-b border-base-300 flex items-center justify-between">
+      <section className="overview-panel">
+        <div className="overview-panel-header">
           <div>
             <h2 className="text-base font-bold text-base-content">
-              Pending Mobile Booking Requests ({pendingAppointments.length})
+              Pending booking requests ({loading || loadError ? "—" : pendingAppointments.length})
             </h2>
             <p className="text-xs text-base-content/70 mt-0.5">
-              Patients booked from mobile app. Review doctor availability and confirm or reschedule.
+              Review incoming requests and confirm or reschedule visits.
             </p>
           </div>
           <Link
             href="/dashboard/appointments"
-            className="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:text-primary-focus"
+            className="overview-panel-link"
           >
-            View all appointments →
+            View all requests <Icon name="chevron-right" size={16} />
           </Link>
         </div>
 
@@ -187,10 +165,14 @@ export default function DashboardOverviewPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-base-300">
-              {pendingAppointments.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={6} className="text-center py-10 text-base-content/60">Loading booking requests…</td></tr>
+              ) : loadError ? (
+                <tr><td colSpan={6} className="text-center py-10 text-base-content/60">Booking requests are unavailable.</td></tr>
+              ) : pendingAppointments.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-10 text-base-content/60">
-                    No pending booking requests. All appointments are reviewed!
+                    No pending booking requests. All caught up.
                   </td>
                 </tr>
               ) : (
@@ -228,7 +210,7 @@ export default function DashboardOverviewPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

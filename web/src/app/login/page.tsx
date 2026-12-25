@@ -4,9 +4,8 @@ import React, { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { userFacingErrorMessage } from "@m-care/shared";
-import SiteFooter from "@/components/ui/SiteFooter";
 import Button from "@/components/ui/Button";
-import Card, { CardBody } from "@/components/ui/Card";
+import Icon from "@/components/Icon";
 import { ErrorState } from "@/components/ui/AsyncStates";
 import StatusAlert from "@/components/ui/StatusAlert";
 import TextField from "@/components/ui/TextField";
@@ -132,52 +131,52 @@ function LoginForm() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-base-200 p-4">
-      <Card className="w-full max-w-md shadow-lg">
-        <CardBody className="p-6 sm:p-8">
-        {/* Brand Header */}
-        <div className="mb-6 text-center">
-          <img src="/logo.png" alt="M-Care logo" width={64} height={75} className="mx-auto mb-3 h-[75px] w-16 object-contain" />
-          <h1 className="text-2xl font-bold tracking-tight text-base-content">M-CARE CLINIC</h1>
-          <p className="mt-1 text-sm font-semibold uppercase tracking-wider text-primary">
-            Staff sign in
-          </p>
-          <p className="mt-2 text-xs text-base-content/75">
-            Balibago, Angeles City • Clinic staff access
-          </p>
+    <main className="staff-entry">
+      <aside className="staff-entry-brand" aria-label="M-Care Clinic">
+        <div className="staff-brand-lockup">
+          <span className="staff-logo"><img src="/logo.png" width={50} height={58} alt="" /></span>
+          <div><strong>M-Care.</strong><span>OB-GYNE &amp; ULTRASOUND</span></div>
         </div>
+        <div className="staff-brand-content">
+          <p className="staff-kicker">BALIBAGO, ANGELES CITY</p>
+          <h2>Care for every<br className="hidden xl:block" /> chapter.</h2>
+          <p>Patient care, appointments, and clinic operations, together in one secure workspace.</p>
+          <div className="staff-brand-feature"><Icon name="shield-check" size={20} /><span>For authorized clinic staff</span></div>
+        </div>
+        <p className="staff-brand-note">M-Care Clinic Management System</p>
+      </aside>
+      <section className="staff-entry-form" aria-label="Staff login">
+        <div className="staff-form-inner">
+          <div className="staff-mobile-brand"><img src="/logo.png" width={39} height={45} alt="" /><strong>M-Care.</strong></div>
+          <p className="staff-form-eyebrow"><Icon name="lock" size={15} /> Clinic staff access</p>
+          <h1 className="staff-form-title">Welcome back.</h1>
+          <p className="staff-form-intro">Sign in to manage your clinic workspace.</p>
 
         {/* Mode Tabs */}
-        <div className="flex bg-gray-100 p-1 rounded-xl mb-6">
+        <div className="staff-login-tabs" role="group" aria-label="Sign-in method">
           <button
             type="button"
+            aria-pressed={mode === "password"}
             onClick={() => {
               setMode("password");
               setError(null);
               setSuccess(null);
             }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition ${
-              mode === "password"
-                ? "bg-white text-gray-900 shadow-sm"
-                : "text-gray-500 hover:text-gray-700"
-            }`}
+            className="staff-login-tab"
           >
-            Password Login
+            Password
           </button>
           <button
             type="button"
+            aria-pressed={mode === "otp"}
             onClick={() => {
               setMode("otp");
               setError(null);
               setSuccess(null);
             }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition ${
-              mode === "otp"
-                ? "bg-white text-pink-600 shadow-sm"
-                : "text-gray-500 hover:text-gray-700"
-            }`}
+            className="staff-login-tab"
           >
-            OTP Passcode
+            One-time code
           </button>
         </div>
 
@@ -187,23 +186,23 @@ function LoginForm() {
 
         {/* Password Form */}
         {mode === "password" && (
-          <form onSubmit={handlePasswordLogin} className="space-y-4">
+          <form onSubmit={handlePasswordLogin} className="space-y-5">
             <TextField label="Email Address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
             <TextField label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-            <Button type="submit" loading={loading} fullWidth>{loading ? "Signing In..." : "Sign In to Portal"}</Button>
+            <Button type="submit" loading={loading} fullWidth className="staff-submit">{loading ? "Signing in…" : "Sign in to M-Care"}</Button>
           </form>
         )}
 
         {/* OTP Form */}
         {mode === "otp" && (
-          <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} className="space-y-4">
+          <form onSubmit={otpSent ? handleVerifyOtp : handleSendOtp} className="space-y-5">
             <TextField label="Email Address" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value.trim())} />
 
             {otpSent && (
               <TextField label="6-Digit OTP Code" type="text" inputMode="numeric" maxLength={8} required value={otpCode} onChange={(e) => setOtpCode(e.target.value.trim())} className="text-center font-bold tracking-widest" />
             )}
 
-            <Button type="submit" loading={loading} fullWidth>
+            <Button type="submit" loading={loading} fullWidth className="staff-submit">
               {loading
                 ? otpSent
                   ? "Verifying OTP..."
@@ -228,19 +227,13 @@ function LoginForm() {
           </form>
         )}
 
-        {/* Regulatory footer */}
-        <SiteFooter className="mt-6 space-y-1.5">
-          <a href="/privacy" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary underline">Privacy Policy</a>
-          <p><a href="/delete-account" className="inline-flex min-h-11 items-center text-sm text-primary underline">Request account deletion</a></p>
-          <p className="text-xs text-base-content/75">
-            Republic Act No. 10173 • Philippine Data Privacy Act of 2012
-          </p>
-          <p className="text-xs text-base-content/75">
-            All clinic consultations and patient record queries are logged in immutable audit records.
-          </p>
-        </SiteFooter>
-        </CardBody>
-      </Card>
+          <div className="staff-entry-notice"><Icon name="info" size={17} /><p>Patient? Please use the M-Care mobile app to manage your visits and records.</p></div>
+          <footer className="staff-entry-footer">
+            <nav aria-label="Privacy and account information"><a href="/privacy">Privacy policy</a><a href="/delete-account">Request account deletion</a></nav>
+            <p>Republic Act No. 10173 · Philippine Data Privacy Act of 2012</p>
+          </footer>
+        </div>
+      </section>
     </main>
   );
 }
