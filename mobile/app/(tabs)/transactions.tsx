@@ -1,14 +1,16 @@
 import { spacing, typography, radius } from '@/theme';
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { colors as Colors } from '@/theme';
@@ -36,9 +38,11 @@ export default function TransactionsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | 'recorded' | 'voided'>('all');
 
   const fetchTransactions = useCallback(async () => {
     if (!patient?.profile_id) {
+      setTransactions([]);
       setLoading(false);
       setRefreshing(false);
       setError('Your patient profile is not ready. Please sign in again.');
@@ -88,12 +92,21 @@ export default function TransactionsScreen() {
     void fetchTransactions();
   };
 
+  const valid = transactions.filter(transaction => !transaction.voided_at);
+  const totals = valid.reduce<Record<string, number>>((acc, transaction) => {
+    const amount = Number(transaction.amount);
+    if (Number.isFinite(amount)) acc[transaction.currency] = (acc[transaction.currency] ?? 0) + amount;
+    return acc;
+  }, {});
+  const visible = transactions.filter(transaction => filter === 'all' || (filter === 'voided' ? !!transaction.voided_at : !transaction.voided_at));
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <View style={styles.container}>
         <View style={styles.header}>
-          <ScreenHeader title="Transaction History" subtitle="In-person payments recorded by the clinic after your visit." />
-          <Text style={styles.note}>This screen is for records only. It does not collect payments.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to home" onPress={() => router.replace('/(tabs)/home')} style={styles.back}><Ionicons name="arrow-back" size={21} color={Colors.primaryDark}/><Text style={styles.backText}>Home</Text></Pressable>
+          <ScreenHeader title="Payments" subtitle="Your recorded in-person clinic payments." />
+          <Text style={styles.note}>For reference only. No online payments are collected here.</Text>
         </View>
 
         <ScrollView
@@ -101,6 +114,15 @@ export default function TransactionsScreen() {
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
         >
+          {!loading && !error && transactions.length > 0 && <>
+            <View style={styles.summary}>
+              <View style={styles.summaryTop}><Ionicons name="receipt-outline" size={22} color="#FFFFFF"/><Text style={styles.summaryLabel}>RECORDED PAYMENTS</Text></View>
+              {Object.entries(totals).map(([currency, amount]) => <Text key={currency} style={styles.summaryAmount}>{formatAmount(amount, currency)}</Text>)}
+              {valid.length === 0 && <Text style={styles.summaryAmount}>No active payments</Text>}
+              <Text style={styles.summarySub}>{valid.length} recorded {valid.length === 1 ? 'transaction' : 'transactions'} · excludes voided records</Text>
+            </View>
+            <View style={styles.filters}>{(['all', 'recorded', 'voided'] as const).map(item => <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:filter===item}} onPress={()=>setFilter(item)} style={[styles.filter,filter===item&&styles.filterActive]}><Text style={[styles.filterText,filter===item&&styles.filterTextActive]}>{item==='all'?'All':item==='recorded'?'Recorded':'Voided'}</Text></Pressable>)}</View>
+          </>}
           {loading ? (
             <LoadingState label="Loading transaction history…" />
           ) : error ? (
@@ -109,13 +131,15 @@ export default function TransactionsScreen() {
             <EmptyState title="No transactions yet" description="After your clinic visit is completed and paid in person, the clinic can add the record here.">
               <Button variant="outline" onPress={() => router.push('/(tabs)/appointments')}>View appointments</Button>
             </EmptyState>
-          ) : transactions.map((transaction) => (
+          ) : visible.length === 0 ? (
+            <EmptyState title="No matching payments" description="Choose another filter to see your transactions."/>
+          ) : visible.map((transaction) => (
             <Card key={transaction.id} style={styles.card}>
               <View style={styles.cardTop}>
                 <Text style={styles.serviceName}>{transaction.appointment?.service?.name ?? 'Clinic service'}</Text>
-                {transaction.voided_at ? <Badge tone="error">Voided</Badge> : null}
+                {transaction.voided_at ? <Badge tone="error">Voided</Badge> : <Badge tone="success">Recorded</Badge>}
               </View>
-              <Text selectable style={styles.amount}>{formatAmount(transaction.amount, transaction.currency)}</Text>
+              <Text selectable style={[styles.amount, transaction.voided_at && styles.voidAmount]}>{formatAmount(transaction.amount, transaction.currency)}</Text>
               <View style={styles.divider} />
               <View style={styles.detailRow}>
                 <Text style={styles.label}>Appointment</Text>
@@ -134,7 +158,7 @@ export default function TransactionsScreen() {
                 <Text style={styles.value}>{transaction.payment_method}</Text>
               </View>
               <View style={styles.detailRow}>
-                <Text style={styles.label}>Reference</Text>
+                <Text style={styles.label}>Record ID</Text>
                 <Text selectable style={styles.value}>MC-{transaction.id.slice(0, 8).toUpperCase()}</Text>
               </View>
               {transaction.notes ? <Text style={styles.notes}>{transaction.notes}</Text> : null}
@@ -150,7 +174,15 @@ export default function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: Colors.surface },
+  safeArea: { flex: 1, backgroundColor: Colors.brandWash },
+  back:{flexDirection:'row',gap:6,alignItems:'center',minHeight:44,alignSelf:'flex-start',marginBottom:8},backText:{color:Colors.primaryDark,fontSize:14,fontWeight:'600'},
+  summary:{backgroundColor:Colors.primaryDark,borderRadius:26,padding:22,gap:12},
+  summaryTop:{flexDirection:'row',alignItems:'center',gap:9},summaryLabel:{color:'#F5D6E3',fontSize:11,fontWeight:'700',letterSpacing:1},
+  summaryAmount:{color:'#FFFFFF',fontWeight:'700',fontSize:34,lineHeight:41,letterSpacing:-0.8},
+  summarySub:{color:'#FAEAF1',fontSize:13,lineHeight:20},
+  filters:{flexDirection:'row',gap:7,backgroundColor:Colors.background,borderRadius:16,padding:5,borderWidth:1,borderColor:Colors.border},
+  filter:{flex:1,minHeight:44,borderRadius:12,alignItems:'center',justifyContent:'center'},filterActive:{backgroundColor:Colors.brandSoft},filterText:{fontSize:13,color:Colors.textSecondary,fontWeight:'600'},filterTextActive:{color:Colors.primaryDark,fontWeight:'700'},
+  voidAmount:{textDecorationLine:'line-through',color:Colors.textSecondary},
   container: { flex: 1 },
   header: { backgroundColor: Colors.background, paddingHorizontal: spacing['2xl'], paddingTop: spacing.lg, paddingBottom: spacing.lg, borderBottomWidth: 1, borderBottomColor: Colors.border },
   title: { color: Colors.text, fontSize: typography.heading.fontSize, fontWeight: '800' },
@@ -179,3 +211,4 @@ const styles = StyleSheet.create({
   secondaryButton: { alignItems: 'center', borderColor: Colors.primaryDark, borderRadius: radius.md, borderWidth: 1, marginTop: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   secondaryButtonText: { color: Colors.primaryDark, fontSize: typography.small.fontSize, fontWeight: '800' },
 });
+

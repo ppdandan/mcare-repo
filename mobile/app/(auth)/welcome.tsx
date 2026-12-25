@@ -1,173 +1,238 @@
-import { spacing, typography, radius } from '@/theme';
-import React from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
   Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { colors as Colors } from '@/theme';
-import { Button, Card, ScreenHeader } from '@/components/ui';
+import { colors as C } from '@/theme';
 
 export default function WelcomeScreen() {
   const router = useRouter();
-
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Brand Header */}
-        <View style={styles.header}>
-          <Image
-            source={require('../../assets/logo.png')}
-            accessibilityLabel="M-Care logo"
-            resizeMode="contain"
-            style={{ width: 88, height: 103 }}
-          />
-          <ScreenHeader title="M-CARE" subtitle="OB-GYN Clinic & Ultrasound" centered />
-          <Text style={styles.location}>Balibago, Angeles City, Pampanga</Text>
+    <SafeAreaView style={s.safe}>
+      <ScrollView
+        contentContainerStyle={s.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={s.brandRow}>
+          <Text style={s.brand}>M-Care.</Text>
+          <Text style={s.location}>ANGELES CITY</Text>
         </View>
-
-        {/* Hero Card */}
-        <Card style={styles.heroCard}>
-          <Text style={styles.heroHeading}>
-            Compassionate Care for Every Stage of Womanhood
-          </Text>
-          <Text style={styles.heroText}>
-            Welcome to the official M-Care Patient Mobile Portal. Book appointments,
-            check doctor availability in real-time, and view your confidential
-            visit records with ease.
-          </Text>
-
-          <View style={styles.bulletList}>
-            <View style={styles.bulletItem}>
-              <View style={styles.bulletDot} />
-              <Text style={styles.bulletText}>Real-time appointment slot booking</Text>
-            </View>
-            <View style={styles.bulletItem}>
-              <View style={styles.bulletDot} />
-              <Text style={styles.bulletText}>Ultrasonography & prenatal care tracking</Text>
-            </View>
-            <View style={styles.bulletItem}>
-              <View style={styles.bulletDot} />
-              <Text style={styles.bulletText}>Strict Data Privacy Act of 2012 protection</Text>
-            </View>
+        <View style={s.hero}>
+          <View style={s.ringLarge} pointerEvents="none" />
+          <View style={s.ringSmall} pointerEvents="none" />
+          <View style={s.emblem}>
+            <Image
+              source={require('../../assets/logo.png')}
+              resizeMode="contain"
+              accessibilityLabel="M-Care logo"
+              style={s.logo}
+            />
           </View>
-        </Card>
-
-        {/* Actions */}
-        <View style={styles.actionContainer}>
-          <Button onPress={() => router.push('/(auth)/login')}>Sign In to My Account</Button>
-
-          <Button variant="outline" onPress={() => router.push('/(auth)/register')}>Create New Patient Account</Button>
-
-          <Text style={styles.privacyNote}>
-            Republic Act No. 10173 • Philippine Data Privacy Act Compliant
-          </Text>
+          <View style={s.heroCopy}>
+            <Text style={s.eyebrow}>OB-GYNE CLINIC & ULTRASOUND</Text>
+            <Text accessibilityRole="header" style={s.headline}>
+              Care for every chapter.
+            </Text>
+            <Text style={s.heroSub}>
+              A little more ease in your healthcare journey.
+            </Text>
+          </View>
+        </View>
+        <View style={s.details}>
+          <View style={s.detail}>
+            <Ionicons name="calendar-outline" color={C.primaryDark} size={21} />
+            <Text style={s.detailText}>
+              Find a clinic visit that fits your day.
+            </Text>
+          </View>
+          <View style={s.detail}>
+            <Ionicons name="folder-outline" color={C.primaryDark} size={21} />
+            <Text style={s.detailText}>
+              Keep your consultation records close.
+            </Text>
+          </View>
+          <View style={s.detail}>
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              color={C.primaryDark}
+              size={21}
+            />
+            <Text style={s.detailText}>Stay in touch with the clinic.</Text>
+          </View>
+        </View>
+        <View style={s.actions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Sign in"
+            onPress={() => router.push('/(auth)/login')}
+            style={({ pressed }) => [s.primary, pressed && s.pressed]}
+          >
+            <Text style={s.primaryText}>Sign in</Text>
+            <Ionicons name="arrow-forward" size={21} color="#FFFFFF" />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Create a patient account"
+            onPress={() => router.push('/(auth)/register')}
+            style={({ pressed }) => [s.secondary, pressed && s.pressed]}
+          >
+            <Text style={s.secondaryText}>Create a patient account</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/privacy')}
+            style={s.privacy}
+          >
+            <Ionicons
+              name="lock-closed-outline"
+              size={15}
+              color={C.textSecondary}
+            />
+            <Text style={s.privacyText}>Privacy policy</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.brandWash,
-  },
-  container: {
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.brandWash },
+  content: {
     flexGrow: 1,
-    justifyContent: 'space-between',
-    padding: spacing['2xl'],
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 16,
+    gap: 22,
   },
-  header: {
-    alignItems: 'center',
-    marginTop: spacing.xl,
-    marginBottom: spacing.xl,
-  },
-  logoCircle: {
-    width: 76,
-    height: 76,
-    borderRadius: radius.xl,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-    shadowColor: Colors.primaryDark,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  logoText: {
-    fontSize: typography.largeTitle.fontSize,
-    fontWeight: 'bold',
-    color: Colors.background,
-  },
-  clinicTitle: {
-    fontSize: typography.display.fontSize,
-    fontWeight: '800',
-    color: Colors.text,
-    letterSpacing: 1.5,
-  },
-  clinicSubtitle: {
-    fontSize: typography.small.fontSize,
-    fontWeight: '600',
-    color: Colors.primary,
-    marginTop: spacing.xs,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  location: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textSecondary,
-    marginTop: spacing.xs,
-  },
-  heroCard: {
-    marginBottom: spacing.xl,
-  },
-  heroHeading: {
-    fontSize: typography.subhead.fontSize,
-    fontWeight: '700',
-    color: Colors.text,
-    marginBottom: spacing.sm,
-    lineHeight: typography.body.lineHeight,
-  },
-  heroText: {
-    fontSize: typography.small.fontSize,
-    color: Colors.textSecondary,
-    lineHeight: typography.small.lineHeight,
-    marginBottom: spacing.lg,
-  },
-  bulletList: {
-    marginTop: spacing.xs,
-  },
-  bulletItem: {
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.sm,
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  bulletDot: {
-    width: 8,
-    height: 8,
-    borderRadius: radius.sm,
-    backgroundColor: Colors.primary,
-    marginRight: spacing.sm,
+  brand: {
+    fontSize: 27,
+    fontWeight: '800',
+    letterSpacing: -1.4,
+    color: C.primaryDark,
   },
-  bulletText: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.text,
-    fontWeight: '500',
+  location: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    color: C.textSecondary,
   },
-  actionContainer: {
-    gap: spacing.md,
+  hero: {
+    backgroundColor: C.primaryDark,
+    borderRadius: 32,
+    padding: 26,
+    gap: 24,
+    overflow: 'hidden',
+    position: 'relative',
+    flexGrow: 1,
+    justifyContent: 'space-between',
+    minHeight: 325,
   },
-  privacyNote: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textLight,
+  ringLarge: {
+    position: 'absolute',
+    width: 310,
+    height: 310,
+    borderRadius: 155,
+    borderWidth: 1,
+    borderColor: '#FFFFFF22',
+    right: -115,
+    top: -98,
+  },
+  ringSmall: {
+    position: 'absolute',
+    width: 250,
+    height: 250,
+    borderRadius: 125,
+    borderWidth: 1,
+    borderColor: '#FFFFFF22',
+    right: -88,
+    top: -70,
+  },
+  emblem: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#FBF7F9',
+    borderRadius: 56,
+    width: 112,
+    height: 112,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logo: { width: 65, height: 79 },
+  heroCopy: { gap: 12 },
+  eyebrow: {
+    color: '#F5D6E3',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.15,
+  },
+  headline: {
+    color: '#FFFFFF',
+    fontFamily: Platform.select({
+      ios: 'Georgia',
+      android: 'serif',
+      default: 'serif',
+    }),
+    fontSize: 43,
+    lineHeight: 49,
+    letterSpacing: -1.6,
+  },
+  heroSub: { color: '#FAEAF1', fontSize: 16, lineHeight: 24, maxWidth: 270 },
+  details: { gap: 14, paddingHorizontal: 2 },
+  detail: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  detailText: { fontSize: 14, color: C.text, flex: 1, lineHeight: 21 },
+  actions: { gap: 11 },
+  primary: {
+    minHeight: 56,
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    borderRadius: 17,
+    backgroundColor: C.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  primaryText: { color: C.textOnPrimary, fontSize: 16, fontWeight: '700' },
+  secondary: {
+    minHeight: 54,
+    paddingHorizontal: 18,
+    paddingVertical: 13,
+    borderRadius: 17,
+    borderWidth: 1,
+    borderColor: C.border,
+    backgroundColor: C.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: {
+    color: C.primaryDark,
+    fontSize: 15,
+    fontWeight: '700',
     textAlign: 'center',
   },
+  pressed: { opacity: 0.74 },
+  privacy: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+  },
+  privacyText: {
+    color: C.textSecondary,
+    fontSize: 13,
+    textDecorationLine: 'underline',
+  },
 });
-

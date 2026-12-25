@@ -18,7 +18,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.md },
   centered: { alignSelf: 'stretch', justifyContent: 'center' },
   copy: { flex: 1, minWidth: 0, gap: spacing.xs },
-  title: { ...typography.heading, color: colors.text, fontWeight: '800', flexShrink: 1 },
+  title: { ...typography.display, color: colors.text, letterSpacing: -0.7, fontWeight: '700', flexShrink: 1 },
   subtitle: { ...typography.small, color: colors.textSecondary },
   centerText: { textAlign: 'center' },
 });
+

@@ -31,6 +31,17 @@
       "env": {
         "EXPO_PUBLIC_SUPABASE_REF": "pojgizdueifvhgpbvqay"
       }
+    },
+    "evaluation": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_REF": "pojgizdueifvhgpbvqay",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://pojgizdueifvhgpbvqay.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_4hc6YXxF269hhPAQ39uEmw_YDBgFam1"
+      }
     }
   },
   "submit": {

@@ -19,16 +19,17 @@ export default function TextField({ label, error, containerStyle, leadingIcon, t
   return (
     <View style={[styles.container, containerStyle]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <View style={[styles.control, focused && styles.focused, error && styles.invalid]}>
+      <View style={[styles.control, props.multiline && styles.multilineControl, focused && styles.focused, error && styles.invalid]}>
         {leadingIcon}
         <TextInput
           ref={inputRef}
+          placeholderTextColor={colors.textLight}
           {...props}
           accessibilityLabel={props.accessibilityLabel ?? label}
           accessibilityState={{ disabled: props.editable === false }}
           onFocus={(event) => { setFocused(true); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-          style={[styles.input, style]}
+          style={[styles.input, props.multiline && styles.multilineInput, style]}
         />
         {trailing}
       </View>
@@ -41,7 +42,7 @@ const styles = StyleSheet.create({
   container: { gap: spacing.xs },
   label: { ...typography.small, color: colors.text, fontWeight: '600' },
   control: {
-    minHeight: 48,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -49,8 +50,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     backgroundColor: colors.background,
     borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderRadius: radius.lg,
     borderCurve: 'continuous',
   },
   input: {
@@ -59,7 +60,10 @@ const styles = StyleSheet.create({
     color: colors.text,
     ...typography.body,
   },
-  focused: { borderColor: colors.primary, borderWidth: 2 },
+  multilineControl: { alignItems: 'flex-start', minHeight: 110 },
+  multilineInput: { textAlignVertical: 'top', minHeight: 90 },
+  focused: { borderColor: colors.primary },
   invalid: { borderColor: colors.error },
   error: { ...typography.caption, color: colors.error },
 });
+

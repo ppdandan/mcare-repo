@@ -1,577 +1,473 @@
-import { spacing, typography, radius } from '@/theme';
-import { userFacingErrorMessage } from '@m-care/shared';
-import React, { useState, useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
+  Image,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useAuth } from '@/lib/auth';
-import { colors as Colors } from '@/theme';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, ScreenHeader, TextField } from '@/components/ui';
+import { useRouter } from 'expo-router';
+import { userFacingErrorMessage } from '@m-care/shared';
+import { useAuth } from '@/lib/auth';
+import { colors as C } from '@/theme';
+import { Button, TextField } from '@/components/ui';
 
-type LoginMode = 'password' | 'otp';
-
+type Mode = 'password' | 'otp';
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn, signInWithOtp, verifyOtp, loading } = useAuth();
-
-  const [mode, setMode] = useState<LoginMode>('password');
+  const [mode, setMode] = useState<Mode>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [codeEmail, setCodeEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const passRef = useRef<TextInput>(null);
+  const otpRef = useRef<TextInput>(null);
+  const cleanEmail = email.trim().toLowerCase();
+  const codeSent = !!codeEmail && codeEmail === cleanEmail;
+  const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
 
-  const passwordInputRef = useRef<TextInput>(null);
-  const otpInputRef = useRef<TextInput>(null);
-
-  const handlePasswordLogin = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-
-    if (!cleanEmail || !password) {
-      setErrorMessage('Please enter both your email address and password.');
+  function changeMode(next: Mode) {
+    setMode(next);
+    setError(null);
+    setOtpCode('');
+    setCodeEmail('');
+  }
+  async function login() {
+    if (loading) return;
+    if (!isValidEmail || !password) {
+      setError('Enter your email address and password.');
       return;
     }
-
-    setErrorMessage(null);
-    setSuccessMessage(null);
+    setError(null);
     try {
       await signIn(cleanEmail, password);
       router.replace('/(tabs)/home');
     } catch (err: unknown) {
-      setErrorMessage(userFacingErrorMessage(err, 'Unable to log in. Please check your credentials.'));
+      setError(
+        userFacingErrorMessage(
+          err,
+          'We couldn’t sign you in. Check your details and try again.',
+        ),
+      );
     }
-  };
-
-  const handleRequestOtp = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-
-    if (!cleanEmail) {
-      setErrorMessage('Please enter your email address to receive an OTP code.');
+  }
+  async function sendCode() {
+    if (loading) return;
+    if (!isValidEmail) {
+      setError('Enter a valid email address.');
       return;
     }
-
-    setErrorMessage(null);
-    setSuccessMessage(null);
+    setError(null);
     try {
       await signInWithOtp(cleanEmail);
-      setOtpSent(true);
-      setSuccessMessage('A 6-digit one-time passcode was sent to your email.');
-      setTimeout(() => {
-        otpInputRef.current?.focus();
-      }, 200);
+      setCodeEmail(cleanEmail);
+      setOtpCode('');
+      setTimeout(() => otpRef.current?.focus(), 100);
     } catch (err: unknown) {
-      setErrorMessage(userFacingErrorMessage(err, 'We couldn’t send a sign-in code. Check your email address and try again.'));
+      setError(
+        userFacingErrorMessage(
+          err,
+          'We couldn’t send a sign-in code. Check your email address and try again.',
+        ),
+      );
     }
-  };
-
-  const handleVerifyOtp = async () => {
-    const cleanEmail = email.trim().toLowerCase();
-    const cleanOtp = otpCode.trim();
-
-    if (!cleanEmail || !cleanOtp) {
-      setErrorMessage('Please enter both your email and the 6-digit OTP code.');
+  }
+  async function verify() {
+    if (loading) return;
+    if (!codeSent || !/^\d{6,8}$/.test(otpCode)) {
+      setError(
+        'Request a code for your email, then enter the code you received.',
+      );
       return;
     }
-
-    setErrorMessage(null);
-    setSuccessMessage(null);
+    setError(null);
     try {
-      await verifyOtp(cleanEmail, cleanOtp);
+      await verifyOtp(cleanEmail, otpCode);
       router.replace('/(tabs)/home');
     } catch (err: unknown) {
-      setErrorMessage(userFacingErrorMessage(err, 'We couldn’t verify that code. Request a new code and try again.'));
+      setError(
+        userFacingErrorMessage(
+          err,
+          'We couldn’t verify that code. Request a new code and try again.',
+        ),
+      );
     }
-  };
+  }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={s.safe}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.keyboardContainer}
+        style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContainer}
+          contentContainerStyle={s.content}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          {/* Top Bar Navigation */}
-          <View style={styles.topNav}>
-            <TouchableOpacity
+          <View style={s.top}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
               onPress={() => router.back()}
-              style={styles.backButton}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={s.back}
             >
-              <Ionicons name="arrow-back" size={20} color={Colors.primary} />
-              <Text style={styles.backButtonText}>Back</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Header with Pregnant Woman Logo */}
-          <View style={styles.header}>
-            <Image
-              source={require('../../assets/logo.png')}
-              accessibilityLabel="M-Care logo"
-              resizeMode="contain"
-              style={{ width: 80, height: 93 }}
-            />
-            <ScreenHeader title="Welcome Back" subtitle="M-Care OB-GYN & Ultrasound Clinic" centered />
-            <Text style={styles.patientBadge}>Patient Portal</Text>
-          </View>
-
-          {/* Login Mode Selector Tabs */}
-          <View style={styles.tabContainer}>
-            <TouchableOpacity
-              accessibilityRole="tab"
-              accessibilityState={{ selected: mode === 'password' }}
-              style={[styles.tabButton, mode === 'password' && styles.tabButtonActive]}
-              onPress={() => {
-                setMode('password');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="key-outline"
-                size={16}
-                color={mode === 'password' ? Colors.primary : Colors.textSecondary}
-                style={{ marginRight: spacing.sm }}
+              <Ionicons name="arrow-back" size={22} color={C.primaryDark} />
+            </Pressable>
+            <View style={s.brand}>
+              <Image
+                source={require('../../assets/logo.png')}
+                resizeMode="contain"
+                style={s.logo}
               />
-              <Text style={[styles.tabText, mode === 'password' && styles.tabTextActive]}>
-                Password
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="tab"
-              accessibilityState={{ selected: mode === 'otp' }}
-              style={[styles.tabButton, mode === 'otp' && styles.tabButtonActive]}
-              onPress={() => {
-                setMode('otp');
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={16}
-                color={mode === 'otp' ? Colors.primary : Colors.textSecondary}
-                style={{ marginRight: spacing.sm }}
-              />
-              <Text style={[styles.tabText, mode === 'otp' && styles.tabTextActive]}>
-                OTP Code
-              </Text>
-            </TouchableOpacity>
+              <Text style={s.wordmark}>M-Care.</Text>
+            </View>
           </View>
-
-          {/* Form Card */}
-          <Card style={styles.card}>
-            {errorMessage && (
-              <View accessibilityRole="alert" style={styles.errorBox}>
-                <Ionicons name="alert-circle" size={18} color={Colors.error} style={{ marginRight: spacing.sm }} />
-                <Text style={styles.errorText}>{errorMessage}</Text>
+          <View style={s.intro}>
+            <Text accessibilityRole="header" style={s.title}>
+              Welcome back.
+            </Text>
+            <Text style={s.subtitle}>
+              Sign in to manage your visits and access your health records.
+            </Text>
+          </View>
+          <View style={s.panel}>
+            <View style={s.switch}>
+              {(['password', 'otp'] as Mode[]).map((item) => (
+                <Pressable
+                  key={item}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: mode === item }}
+                  disabled={loading}
+                  onPress={() => changeMode(item)}
+                  style={[s.tab, mode === item && s.tabActive]}
+                >
+                  <Ionicons
+                    name={
+                      item === 'password'
+                        ? 'lock-closed-outline'
+                        : 'mail-outline'
+                    }
+                    size={17}
+                    color={mode === item ? C.primaryDark : C.textSecondary}
+                  />
+                  <Text style={[s.tabText, mode === item && s.tabTextActive]}>
+                    {item === 'password' ? 'Password' : 'Email code'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {error && (
+              <View accessibilityRole="alert" style={s.feedbackError}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={21}
+                  color={C.error}
+                />
+                <Text style={s.errorText}>{error}</Text>
               </View>
             )}
-
-            {successMessage && (
-              <View accessibilityRole="summary" style={styles.successBox}>
-                <Ionicons name="checkmark-circle" size={18} color={Colors.success} style={{ marginRight: spacing.sm }} />
-                <Text style={styles.successText}>{successMessage}</Text>
-              </View>
-            )}
-
-            {/* Email Field with email keyboard & auto-trim */}
             <TextField
-              label="Email Address"
-              containerStyle={styles.inputGroup}
-              leadingIcon={<Ionicons name="mail-outline" size={19} color={Colors.textLight} />}
+              label="Email address"
               value={email}
-              onChangeText={(text) => setEmail(text.trim())}
-              keyboardType="email-address"
+              onChangeText={(value) => {
+                if (value.trim().toLowerCase() !== cleanEmail) {
+                  setCodeEmail('');
+                  setOtpCode('');
+                }
+                setEmail(value);
+              }}
               autoCapitalize="none"
               autoCorrect={false}
               autoComplete="email"
-              textContentType="emailAddress"
-              returnKeyType={mode === 'password' ? 'next' : otpSent ? 'next' : 'send'}
-              onSubmitEditing={() => {
-                if (mode === 'password') {
-                  passwordInputRef.current?.focus();
-                } else if (otpSent) {
-                  otpInputRef.current?.focus();
-                } else {
-                  handleRequestOtp();
-                }
-              }}
-              blurOnSubmit={false}
+              keyboardType="email-address"
+              leadingIcon={
+                <Ionicons
+                  name="mail-outline"
+                  color={C.textSecondary}
+                  size={19}
+                />
+              }
+              returnKeyType={mode === 'password' || codeSent ? 'next' : 'send'}
+              onSubmitEditing={() =>
+                mode === 'password'
+                  ? passRef.current?.focus()
+                  : codeSent
+                    ? otpRef.current?.focus()
+                    : void sendCode()
+              }
+              editable={!loading}
             />
-
-            {/* Password Flow */}
-            {mode === 'password' && (
-              <View style={styles.inputGroup}>
+            {mode === 'password' ? (
+              <>
                 <TextField
                   label="Password"
-                  inputRef={passwordInputRef}
-                  leadingIcon={<Ionicons name="lock-closed-outline" size={19} color={Colors.textLight} />}
                   value={password}
                   onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
+                  inputRef={passRef}
                   autoCapitalize="none"
+                  secureTextEntry={!showPassword}
                   autoCorrect={false}
-                  textContentType="password"
+                  autoComplete="current-password"
                   returnKeyType="go"
-                  onSubmitEditing={handlePasswordLogin}
-                  trailing={(
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                      onPress={() => setShowPassword(!showPassword)}
-                      style={styles.eyeButton}
-                      activeOpacity={0.7}
-                      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                    >
-                      <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={22} color={Colors.primary} />
-                    </TouchableOpacity>
-                  )}
-                />
-                <View style={styles.forgotRow}>
-                  <TouchableOpacity accessibilityRole="link" onPress={() => router.push('/(auth)/forgot-password')} activeOpacity={0.7}>
-                    <Text style={styles.forgotText}>Forgot password?</Text>
-                  </TouchableOpacity>
-                </View>
-                <Button onPress={handlePasswordLogin} loading={loading} disabled={loading}>
-                  {loading ? 'Signing in...' : 'Sign In'}
-                </Button>
-              </View>
-            )}
-
-            {/* OTP Flow */}
-            {mode === 'otp' && (
-              <View style={styles.inputGroup}>
-                {otpSent ? (
-                  <>
-                    <TextField
-                      label="Enter 6-Digit OTP Code"
-                      inputRef={otpInputRef}
-                      leadingIcon={<Ionicons name="keypad-outline" size={19} color={Colors.textLight} />}
-                      style={{ letterSpacing: 4, fontWeight: '700' }}
-                      value={otpCode}
-                      onChangeText={setOtpCode}
-                      keyboardType="number-pad"
-                      maxLength={8}
-                      returnKeyType="go"
-                      onSubmitEditing={handleVerifyOtp}
+                  editable={!loading}
+                  onSubmitEditing={login}
+                  leadingIcon={
+                    <Ionicons
+                      name="lock-closed-outline"
+                      size={19}
+                      color={C.textSecondary}
                     />
-                    <View style={styles.resendRow}>
-                      <Text style={styles.resendLabel}>Didn't receive the code? </Text>
-                      <TouchableOpacity accessibilityRole="link" onPress={handleRequestOtp} disabled={loading}>
-                        <Text style={styles.resendLink}>Resend OTP</Text>
-                      </TouchableOpacity>
-                    </View>
-                    <Button onPress={handleVerifyOtp} loading={loading} disabled={loading}>
-                      {loading ? 'Verifying...' : 'Verify & Sign In'}
-                    </Button>
-                  </>
-                ) : (
-                  <Button onPress={handleRequestOtp} loading={loading} disabled={loading}>
-                    {loading ? 'Sending code...' : 'Send One-Time Code'}
-                  </Button>
-                )}
-              </View>
+                  }
+                  trailing={
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      onPress={() => setShowPassword(!showPassword)}
+                      style={s.eye}
+                    >
+                      <Ionicons
+                        name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                        size={22}
+                        color={C.primary}
+                      />
+                    </Pressable>
+                  }
+                />
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => router.push('/(auth)/forgot-password')}
+                  style={s.forgot}
+                >
+                  <Text style={s.link}>Forgot password?</Text>
+                </Pressable>
+                <Button onPress={login} disabled={loading} loading={loading}>
+                  Sign in
+                </Button>
+              </>
+            ) : codeSent ? (
+              <>
+                <View style={s.feedbackSuccess}>
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={22}
+                    color={C.success}
+                  />
+                  <Text style={s.successText}>
+                    Check your email for the sign-in code.
+                  </Text>
+                </View>
+                <TextField
+                  label="One-time email code"
+                  value={otpCode}
+                  onChangeText={(value) => setOtpCode(value.replace(/\D/g, ''))}
+                  inputRef={otpRef}
+                  maxLength={8}
+                  keyboardType="number-pad"
+                  textContentType="oneTimeCode"
+                  autoComplete="one-time-code"
+                  returnKeyType="go"
+                  onSubmitEditing={verify}
+                  editable={!loading}
+                  style={{ letterSpacing: 4, fontWeight: '700' }}
+                />
+                <Button onPress={verify} loading={loading} disabled={loading}>
+                  Verify and sign in
+                </Button>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={loading}
+                  onPress={sendCode}
+                  style={s.resend}
+                >
+                  <Text style={s.link}>Resend code</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={s.hint}>
+                  We'll send a one-time sign-in code to your registered email
+                  address.
+                </Text>
+                <Button onPress={sendCode} loading={loading} disabled={loading}>
+                  Send sign-in code
+                </Button>
+              </>
             )}
-
-            {/* Registration Link */}
-            <View style={styles.registerPrompt}>
-              <Text style={styles.promptText}>New patient at M-Care? </Text>
-              <TouchableOpacity accessibilityRole="link" onPress={() => router.push('/(auth)/register')} activeOpacity={0.7}>
-                <Text style={styles.registerLink}>Create Account</Text>
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity onPress={() => router.push('/privacy' as never)} accessibilityRole="link" style={{ marginTop: spacing.lg }}>
-              <Text style={{ color: Colors.primary, textAlign: 'center', textDecorationLine: 'underline' }}>Privacy Policy</Text>
-            </TouchableOpacity>
-
-            {/* Staff Disclaimer */}
-            <View style={styles.staffDisclaimer}>
-              <Ionicons name="information-circle-outline" size={15} color={Colors.textLight} style={{ marginRight: spacing.xs }} />
-              <Text style={styles.disclaimerText}>
-                Clinic staff & doctors sign in via the reception web terminal.
-              </Text>
-            </View>
-          </Card>
+          </View>
+          <View style={s.newPatient}>
+            <Text style={s.hint}>New to M-Care?</Text>
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => router.push('/(auth)/register')}
+              style={s.resend}
+            >
+              <Text style={s.link}>Create an account</Text>
+            </Pressable>
+          </View>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push('/privacy')}
+            style={s.privacy}
+          >
+            <Ionicons
+              name="shield-checkmark-outline"
+              size={17}
+              color={C.textSecondary}
+            />
+            <Text style={s.privacyText}>Privacy policy</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: Colors.brandWash,
-  },
-  keyboardContainer: {
-    flex: 1,
-  },
-  scrollContainer: {
+const s = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: C.brandWash },
+  content: {
+    paddingHorizontal: 24,
+    paddingTop: 14,
+    paddingBottom: 26,
     flexGrow: 1,
+    gap: 23,
+  },
+  top: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  back: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing['2xl'],
-    paddingTop: spacing.lg,
-    paddingBottom: spacing['3xl'],
+    backgroundColor: C.background,
+    borderWidth: 1,
+    borderColor: C.border,
   },
-  topNav: {
-    flexDirection: 'row',
-    marginBottom: spacing.sm,
-  },
-  backButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.sm,
-    backgroundColor: Colors.brandSoft,
-  },
-  backButtonText: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '600',
-    color: Colors.primary,
-    marginLeft: spacing.xs,
-  },
-  header: {
-    alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  title: {
-    fontSize: typography.heading.fontSize,
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  logo: { width: 27, height: 32 },
+  wordmark: {
+    fontSize: 22,
     fontWeight: '800',
-    color: Colors.text,
-    marginTop: spacing.md,
+    letterSpacing: -0.8,
+    color: C.primaryDark,
   },
-  subtitle: {
-    fontSize: typography.small.fontSize,
-    color: Colors.textSecondary,
-    marginTop: spacing.xs,
+  intro: { gap: 9, marginTop: 12 },
+  title: {
+    fontSize: 42,
+    lineHeight: 49,
+    fontFamily: Platform.select({
+      ios: 'Georgia',
+      android: 'serif',
+      default: 'serif',
+    }),
+    letterSpacing: -1.5,
+    color: C.text,
   },
-  patientBadge: {
-    marginTop: spacing.sm,
-    fontSize: typography.caption.fontSize,
-    fontWeight: '700',
-    color: Colors.primaryDark,
-    backgroundColor: Colors.brandSoft,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.md,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+  subtitle: { fontSize: 16, lineHeight: 24, color: C.textSecondary },
+  panel: {
+    backgroundColor: C.background,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 26,
+    padding: 18,
+    gap: 17,
   },
-  tabContainer: {
+  switch: {
     flexDirection: 'row',
-    backgroundColor: Colors.brandSoft,
-    borderRadius: radius.lg,
-    padding: spacing.xs,
-    marginBottom: spacing.lg,
+    gap: 5,
+    backgroundColor: C.brandWash,
+    padding: 4,
+    borderRadius: 16,
   },
-  tabButton: {
+  tab: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
+    paddingHorizontal: 5,
+    paddingVertical: 9,
+    minHeight: 47,
+    gap: 7,
+    borderRadius: 13,
   },
-  tabButtonActive: {
-    backgroundColor: Colors.background,
-    shadowColor: Colors.primaryDark,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    elevation: 2,
+  tabActive: {
+    backgroundColor: C.background,
+    borderWidth: 1,
+    borderColor: C.border,
   },
   tabText: {
-    fontSize: typography.caption.fontSize,
+    color: C.textSecondary,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    fontSize: 13,
+    flexShrink: 1,
   },
-  tabTextActive: {
-    color: Colors.primary,
-    fontWeight: '700',
-  },
-  card: {
-    padding: spacing.lg,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.errorBackground,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.error,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: typography.caption.fontSize,
-    color: Colors.error,
-    fontWeight: '500',
-  },
-  successBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Colors.successBackground,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.lg,
-    borderLeftWidth: 4,
-    borderLeftColor: Colors.success,
-  },
-  successText: {
-    flex: 1,
-    fontSize: typography.caption.fontSize,
-    color: Colors.success,
-    fontWeight: '600',
-  },
-  inputGroup: {
-    marginBottom: spacing.lg,
-  },
-  label: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '600',
-    color: Colors.text,
-    marginBottom: spacing.sm,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 50,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    paddingHorizontal: spacing.md,
-  },
-  inputIcon: {
-    marginRight: spacing.sm,
-  },
-  input: {
-    flex: 1,
-    height: '100%',
-    fontSize: typography.small.fontSize,
-    color: Colors.text,
-  },
-  passwordContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 50,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    paddingHorizontal: spacing.md,
-  },
-  passwordInput: {
-    flex: 1,
-    height: '100%',
-    fontSize: typography.small.fontSize,
-    color: Colors.text,
-  },
-  eyeButton: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  forgotRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  forgotText: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '600',
-    color: Colors.primary,
-  },
-  resendRow: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    marginTop: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  resendLabel: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textSecondary,
-  },
-  resendLink: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '700',
-    color: Colors.primary,
-  },
-  button: {
-    height: 52,
-    borderRadius: radius.lg,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: spacing.sm,
-    shadowColor: Colors.primaryDark,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  loadingRow: {
-    flexDirection: 'row',
+  tabTextActive: { color: C.primaryDark, fontWeight: '700' },
+  eye: {
+    minHeight: 44,
+    minWidth: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonText: {
-    color: Colors.textOnPrimary,
-    fontSize: typography.body.fontSize,
-    fontWeight: '700',
-  },
-  registerPrompt: {
-    flexDirection: 'row',
+  forgot: {
+    alignSelf: 'flex-end',
+    minHeight: 44,
+    alignItems: 'flex-end',
     justifyContent: 'center',
-    marginTop: spacing.xl,
+    marginTop: -10,
   },
-  promptText: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textSecondary,
+  link: { color: C.primaryDark, fontWeight: '700', fontSize: 14 },
+  resend: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  hint: { color: C.textSecondary, fontSize: 14, lineHeight: 22 },
+  feedbackError: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: C.errorBackground,
+    padding: 12,
+    borderRadius: 13,
+    alignItems: 'flex-start',
   },
-  registerLink: {
-    fontSize: typography.caption.fontSize,
-    fontWeight: '700',
-    color: Colors.primary,
+  errorText: { color: C.error, flex: 1, fontSize: 14, lineHeight: 21 },
+  feedbackSuccess: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: C.successBackground,
+    padding: 12,
+    borderRadius: 13,
+    alignItems: 'flex-start',
   },
-  staffDisclaimer: {
+  successText: { color: C.success, flex: 1, fontSize: 14, lineHeight: 21 },
+  newPatient: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
+  },
+  privacy: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: spacing.xl,
-    paddingTop: spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: Colors.borderLight,
+    gap: 7,
+    minHeight: 44,
+    marginTop: 'auto',
   },
-  disclaimerText: {
-    fontSize: typography.caption.fontSize,
-    color: Colors.textLight,
-    textAlign: 'center',
+  privacyText: {
+    fontSize: 13,
+    color: C.textSecondary,
+    textDecorationLine: 'underline',
   },
 });
