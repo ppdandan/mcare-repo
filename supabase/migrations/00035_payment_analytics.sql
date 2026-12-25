@@ -93,7 +93,7 @@ GRANT EXECUTE ON FUNCTION public.get_transaction_monthly_totals() TO authenticat
 
 -- Add a view for revenue by service for simpler querying
 DROP VIEW IF EXISTS public.revenue_by_service_view;
-CREATE VIEW public.revenue_by_service_view AS
+CREATE VIEW public.revenue_by_service_view WITH (security_invoker = true) AS
 SELECT
   COALESCE(s.name, 'General') AS service_name,
   COALESCE(SUM(t.amount), 0) AS revenue
@@ -103,3 +103,7 @@ LEFT JOIN public.services s ON a.service_id = s.id
 WHERE t.voided_at IS NULL
 GROUP BY s.name
 ORDER BY revenue DESC;
+
+-- The view inherits transaction RLS; unauthenticated clients must not read it.
+REVOKE ALL ON public.revenue_by_service_view FROM PUBLIC, anon;
+GRANT SELECT ON public.revenue_by_service_view TO authenticated;
