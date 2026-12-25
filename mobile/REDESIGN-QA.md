@@ -48,3 +48,24 @@ checks, static navigation-target checks, registration date/email validation
 cases and payment-filter/total assertions passed. These are not a substitute
 for the project-pinned TypeScript/Expo build, real backend integration tests or
 device and accessibility review. The draft branch has not been deployed.
+
+## Expo web preview (December 25, 2026)
+
+- Installed the locked mobile and shared workspace dependencies; the project's
+  pinned TypeScript compiler passed with `--noEmit -p mobile/tsconfig.json`.
+- Expo web export passed with a loopback-only Supabase fixture endpoint. SPA
+  output avoids the observed static HTML hydration mismatch; native output
+  is unchanged.
+- Moved Supabase profile queries outside its authentication-state callback
+  to avoid holding the auth session lock during database requests; profile
+  writes to React state are guarded by the current user ID.
+- Rendered at 390 × 844 CSS pixels in Chromium: welcome, login, home, visits,
+  booking service step, records, alerts, payments, inquiries and profile.
+- Fixture-based browser tests passed: password sign-in, session restoration,
+  records search/no-result state, voided payment filtering and mark-all-read
+  with unread filtering. All displayed accounts and records were fictional.
+
+The fixture API does not implement Supabase Realtime or actual clinical data
+persistence. Real authentication, booking submission, authorization/RLS,
+email delivery, push notifications, Android/iOS behavior and the full device
+acceptance checklist still require separate staging/device verification.

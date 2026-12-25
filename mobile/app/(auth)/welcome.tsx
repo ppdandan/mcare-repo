@@ -70,6 +70,7 @@ export default function WelcomeScreen() {
         <View style={s.actions}>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Sign in"
             onPress={() => router.push('/(auth)/login')}
             style={({ pressed }) => [s.primary, pressed && s.pressed]}
           >
@@ -78,6 +79,7 @@ export default function WelcomeScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Create a patient account"
             onPress={() => router.push('/(auth)/register')}
             style={({ pressed }) => [s.secondary, pressed && s.pressed]}
           >

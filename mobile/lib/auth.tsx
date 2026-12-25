@@ -2,6 +2,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
   type ReactNode,
@@ -49,8 +50,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const activeUserId = useRef<string | null>(null);
 
   const ensureProfileRecord = async (authUser: User) => {
+    if (activeUserId.current !== authUser.id) return null;
     const metadata = authUser.user_metadata ?? {};
     const role = (metadata.role as string | undefined) ?? 'patient';
 
@@ -85,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('*')
       .maybeSingle();
 
+    if (activeUserId.current !== authUser.id) return null;
     if (profileError) {
       console.warn('Profile sync failed:', profileError.message);
       return null;
@@ -110,6 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('*')
       .maybeSingle();
 
+    if (activeUserId.current !== authUser.id) return null;
     if (patientError && patientError.code !== 'PGRST116') {
       console.warn('Patient sync failed:', patientError.message);
     }
@@ -129,13 +134,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('id', userId)
         .maybeSingle();
 
+      if (activeUserId.current !== userId) return null;
       if (profileErr) {
         console.warn('Profile fetch note:', profileErr.message);
       }
 
       if (!profileData) {
         const { data: authUser } = await supabase.auth.getUser();
-        if (authUser.user) {
+        if (authUser.user?.id === userId) {
           return ensureProfileRecord(authUser.user);
         }
         return null;
@@ -163,11 +169,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq('profile_id', userId)
         .maybeSingle();
 
+      if (activeUserId.current !== userId) return null;
       if (patientData) {
         setPatient(patientData as Patient);
       } else {
         const { data: authUser } = await supabase.auth.getUser();
-        if (authUser.user) {
+        if (authUser.user?.id === userId) {
           await ensureProfileRecord(authUser.user);
         }
       }
@@ -186,45 +193,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    const initAuth = async () => {
-      try {
-        const {
-          data: { session: initialSession },
-        } = await supabase.auth.getSession();
-
-        if (initialSession?.user) {
-          const valid = await fetchProfileAndPatient(initialSession.user.id);
-          if (valid) {
-            setSession(initialSession);
-            setUser(initialSession.user);
-          }
-        }
-      } catch (err) {
-        console.error('Auth initialization error:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    initAuth();
-
+    // Supabase auth listeners run while its session lock is held. Do not await
+    // database calls inside this callback: REST requests may need that same lock.
+    let mounted = true;
+    let syncTimer: ReturnType<typeof setTimeout> | undefined;
+    let syncVersion = 0;
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
-      if (newSession?.user) {
-        setSession(newSession);
-        setUser(newSession.user);
-        await fetchProfileAndPatient(newSession.user.id);
-      } else {
+    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      if (!mounted) return;
+      const version = ++syncVersion;
+      if (syncTimer) clearTimeout(syncTimer);
+      if (!newSession?.user) {
+        activeUserId.current = null;
         setSession(null);
         setUser(null);
         setProfile(null);
         setPatient(null);
+        setLoading(false);
+        return;
       }
-      setLoading(false);
+      const nextUserId = newSession.user.id;
+      if (activeUserId.current !== nextUserId) {
+        activeUserId.current = nextUserId;
+        setProfile(null);
+        setPatient(null);
+        setLoading(true);
+      }
+      setSession(newSession);
+      setUser(newSession.user);
+      // Yield back to Supabase before performing its client queries.
+      syncTimer = setTimeout(() => {
+        if (!mounted || version !== syncVersion) return;
+        void fetchProfileAndPatient(nextUserId).finally(() => {
+          if (mounted && version === syncVersion) setLoading(false);
+        });
+      }, 0);
     });
-
     return () => {
+      mounted = false;
+      activeUserId.current = null;
+      if (syncTimer) clearTimeout(syncTimer);
       subscription.unsubscribe();
     };
   }, []);
