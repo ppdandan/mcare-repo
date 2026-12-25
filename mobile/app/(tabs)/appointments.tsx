@@ -18,6 +18,7 @@ import { colors as Colors } from '@/theme';
 import { formatManilaDate, formatManilaDateTime } from '@m-care/shared';
 import type { AppointmentWithDetails, AppointmentStatus } from '@m-care/shared';
 import { Badge, Button, Card, EmptyState, ErrorState, LoadingState, ScreenHeader } from '@/components/ui';
+import WalkInReport from '@/components/WalkInReport';
 
 export default function AppointmentsScreen() {
   const router = useRouter();
@@ -157,6 +158,7 @@ export default function AppointmentsScreen() {
         {/* Header */}
         <View style={styles.header}>
           <ScreenHeader title="My visits" subtitle="Follow your appointments and past consultations." />
+          {patient?.id && <WalkInReport onReported={() => { setActiveTab('upcoming'); void fetchAppointments(); }} />}
 
           {/* Segmented Tabs */}
           <View style={styles.tabContainer}>
