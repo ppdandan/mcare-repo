@@ -9,7 +9,8 @@
     "lint": "eslint src",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:preview:deploy": "wrangler preview --config=wrangler.jsonc"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.0",
